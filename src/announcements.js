@@ -57,8 +57,10 @@ async function checkTwitch(client) {
 
         const hasPosted = await db.hasPostedStream(streamId);
         if (!hasPosted) {
-          await sendTwitchDM(client, stream, streamer.discordUserId);
-          await db.markStreamPosted(streamId);
+          const sent = await sendTwitchDM(client, stream, streamer.discordUserId);
+          if (sent) {
+            await db.markStreamPosted(streamId);
+          }
         }
       }
     } catch (err) {
@@ -93,12 +95,16 @@ async function postTwitchAnnouncement(client, stream) {
 
 async function sendTwitchDM(client, stream, discordUserId) {
   try {
-    if (!discordUserId) return;
+    if (!discordUserId) {
+      console.warn(`[Twitch DM] Keine discordUserId für Streamer ${stream.user_login} hinterlegt.`);
+      return false;
+    }
     const user = await client.users.fetch(discordUserId).catch(() => null);
-    if (!user) return;
+    if (!user) {
+      console.warn(`[Twitch DM] Discord-User mit ID ${discordUserId} für Streamer ${stream.user_login} nicht gefunden.`);
+      return false;
+    }
 
-    const streamUrl = `https://twitch.tv/${stream.user_login}`;
-    
     const embed = new EmbedBuilder()
       .setTitle(`🔴 Bereit deinen Stream anzukündigen?`)
       .setDescription(`Dein Twitch-Stream **${stream.title}** wurde als live erkannt!\n\nKlicke auf den Button unten, um den Stream im Ankündigungs-Channel zu posten.\n\n*Hinweis: Jeder Stream darf nur einmalig angekündigt werden.*`)
@@ -112,14 +118,16 @@ async function sendTwitchDM(client, stream, discordUserId) {
     );
     
     await user.send({ embeds: [embed], components: [row] });
+    return true;
   } catch (err) {
-    console.error('Fehler beim Senden der DM:', err);
+    console.error(`Fehler beim Senden der DM an Discord-User ${discordUserId} (${stream.user_login}):`, err.message || err);
+    return false;
   }
 }
 
 export async function handleTwitchAnnouncementButton(interaction) {
-  const parts = interaction.customId.split('_');
-  const user_login = parts[2];
+  // Benutzername sicher extrahieren (auch wenn er Unterstriche enthält wie z.B. i_toxik_i)
+  const user_login = interaction.customId.replace('announce_twitch_', '');
   
   // Disable button
   await interaction.update({ components: [] }).catch(() => {});
@@ -141,6 +149,7 @@ export async function handleTwitchAnnouncementButton(interaction) {
       await postTwitchAnnouncement(interaction.client, stream);
       await interaction.followUp({ content: '✅ Stream wurde erfolgreich angekündigt!', flags: MessageFlags.Ephemeral });
     } else {
+      console.log(`[Twitch Button] Stream für ${user_login} konnte bei Twitch nicht gefunden werden (bereits offline?).`);
       await interaction.followUp({ content: '❌ Konnte den Stream nicht finden (vielleicht bist du schon offline?).', flags: MessageFlags.Ephemeral });
     }
   } catch (err) {
