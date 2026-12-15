@@ -41,29 +41,38 @@
     <h3>Allgemeine Hinweise</h3>
     <p>Die folgenden Hinweise geben einen einfachen Überblick darüber, was mit Ihren personenbezogenen Daten passiert, wenn Sie diese Website besuchen oder unseren Discord Bot nutzen. Personenbezogene Daten sind alle Daten, mit denen Sie persönlich identifiziert werden können.</p>
 
-    <h2>2. Datenerfassung auf dieser Website (Dashboard)</h2>
-    <h3>Cookies & Sessions</h3>
-    <p>Unsere Internetseiten und das Dashboard verwenden teilweise sogenannte Cookies oder Session-Storage. Diese dienen dazu, das Login-System (Discord OAuth2) aufrechtzuerhalten. Es werden ausschließlich essenzielle Session-Cookies verwendet, um Ihre laufende Sitzung nach dem Login zu speichern.</p>
+    <h2>2. Datenerfassung auf dieser Website (Dashboard &amp; OAuth2)</h2>
+    <h3>Discord-Login (OAuth2) &amp; Sessions</h3>
+    <p>Wenn Sie sich über Discord auf <code>my.thegridcom.org</code> einloggen, verarbeiten wir zur Darstellung Ihres persönlichen Dashboards (<code>/dashboard</code>) folgende Daten ausschließlich für die Dauer Ihrer aktiven Sitzung (essenzielle Session-Cookies):</p>
+    <ul>
+        <li>Ihre Discord-User-ID, Benutzername, Anzeigename und Avatar-Grafik</li>
+        <li>Ihren Mitgliedsstatus auf unserem Discord-Server, Ihr Server-Beitrittsdatum sowie Ihre Team-/Admin-Rollen (zur Zugriffskontrolle)</li>
+    </ul>
     
     <h3>Server-Log-Dateien</h3>
-    <p>Der Provider der Seiten (bzw. unser Webserver) erhebt und speichert automatisch Informationen in so genannten Server-Log-Dateien, die Ihr Browser automatisch an uns übermittelt. Dies sind i.d.R.: Browsertyp/-version, verwendetes Betriebssystem, Referrer URL, Hostname des zugreifenden Rechners, Uhrzeit der Serveranfrage, IP-Adresse. Eine Zusammenführung dieser Daten mit anderen Datenquellen wird nicht vorgenommen.</p>
+    <p>Unser Webserver erhebt und speichert beim Aufruf technisch bedingte Zugriffsdaten (z. B. Browsertyp/-version, Betriebssystem, Referrer-URL, Uhrzeit der Anfrage, IP-Adresse). Eine Zusammenführung dieser Daten mit anderen Datenquellen wird nicht vorgenommen.</p>
 
-    <h2>3. Datenerfassung durch den Discord Bot</h2>
-    <h3>Welche Daten werden gespeichert?</h3>
-    <p>Wenn Sie den Bot auf einem Discord-Server nutzen (z.B. durch Senden von Textnachrichten, Verweilen im Voice-Chat oder Nutzen von Befehlen), speichert der Bot folgende Daten in einer lokalen Datenbank:</p>
+    <h2>3. Datenerfassung durch den Discord Bot (Datenbank)</h2>
+    <h3>Welche Daten speichern wir?</h3>
+    <p>Wenn Sie unseren Discord-Bot und dessen Community-Funktionen nutzen, speichern wir folgende personenbezogene bzw. accountbezogene Daten in unserer lokalen SQLite-Datenbank:</p>
     <ul>
-        <li>Ihre eindeutige Discord-User-ID (zur Zuordnung)</li>
-        <li>Ihre gesammelten Erfahrungspunkte (XP) und Ihr aktuelles Level</li>
-        <li>Zeitstempel (z.B. der letzten Textnachricht oder des letzten Voice-Chat Beitritts) für die XP-Berechnung</li>
-        <li>Die Server-ID (Guild ID), auf der Aktionen ausgeführt wurden</li>
+        <li><strong>XP- &amp; Level-Profil:</strong> Ihre Discord-User-ID, gesammelte Erfahrungspunkte (XP), aktuelles Grid-Level, Zeitstempel der letzten Aktivität, tägliche Voice-XP-Punkte, Status des <code>.grid</code> Server-Tag-Bonus sowie Zeitstempel Ihres wöchentlichen Bonus (<code>/weekly</code>) und etwaiger XP-Anpassungen.</li>
+        <li><strong>Wrapped-Jahresstatistiken:</strong> Jährlich aggregierte Aktivitätszähler pro User-ID: gesammelte XP, Anzahl gesendeter Chat-Nachrichten (inkl. Bonus-Nachrichten mit Server-Tag), verbrachte Minuten im Voice-Chat, genutzte Slash-Commands, eingelöste Stream-Codes, abgeholte Weekly-Boni, Giveaway-Teilnahmen und -Siege, erstellte LFG-Suchen, geteilte Lobby-Codes, erstellte temporäre Voice-Channels, eröffnete Tickets sowie Aktivitätsverteilung nach Monat und Uhrzeit.</li>
+        <li><strong>Gespielte Spiele (Discord-Aktivität):</strong> Sofern Sie in Discord Ihren Spielstatus („Spielt …“) teilen, speichern wir den Namen des angezeigten Spiels, die gespielten Minuten und die Anzahl der Spiel-Sessions pro Jahr für Ihren persönlichen und den Community-Wrapped-Rückblick.</li>
+        <li><strong>Öffentliche Wrapped-Share-Links:</strong> Wenn Sie aktiv einen Teilen-Link (<code>/wrapped/share/...</code>) erstellen, speichern wir eine zufällige Share-ID zusammen mit Ihrer User-ID, dem Jahr und dem Erstellungszeitpunkt.</li>
+        <li><strong>Creator-Codes (<code>/redeem</code>):</strong> User-ID, eingelöster Code und Einlösezeitpunkt (zur Verhinderung mehrfacher Einlösungen).</li>
+        <li><strong>Giveaways:</strong> Teilnahme-Einträge (Giveaway-ID und Discord-User-ID).</li>
+        <li><strong>Lobby-Alerts, Mitspieler-Suche &amp; Spielvorschläge:</strong> Abonnierte Spiele für Lobby-Alerts inkl. Ping-Präferenz, gestartete LFG-Threads, temporär geteilte Lobby-Codes (werden nach 8 Stunden automatisch gelöscht), LFG-Cooldown-Zeitstempel sowie eingereichte Spielvorschläge.</li>
+        <li><strong>Support-Tickets &amp; Temporäre Voice-Channels:</strong> Bei eröffneten Tickets Ihre User-ID, Benutzername, Kanal-ID, Status sowie Erstellungs-/Schließungszeitpunkt; bei dynamischen Voice-Channels vorübergehend die Eigentümer-User-ID bis zum Verlassen bzw. Löschen des Kanals.</li>
+        <li><strong>Twitch-Ankündigungen (nur für eingetragene Streamer):</strong> Hinterlegter Twitch-Benutzername und verknüpfte Discord-User-ID zur Benachrichtigung bei Livestream-Start.</li>
     </ul>
 
     <h3>Zweck der Speicherung</h3>
-    <p>Die Speicherung erfolgt ausschließlich für die Berechnung und Darstellung Ihres XP-Levels und Ranks auf dem öffentlichen Leaderboard.</p>
+    <p>Die Speicherung erfolgt ausschließlich zur Bereitstellung der jeweiligen Community- und Bot-Funktionen (Level-System, öffentliches Leaderboard, Lobby-Alerts, Giveaways, Tickets, Stream-Ankündigungen) sowie zur Darstellung Ihres persönlichen Dashboards und Jahresrückblicks (<em>the grid. Wrapped</em>).</p>
 
-    <h2>4. Ihre Rechte (DSGVO)</h2>
-    <p>Sie haben jederzeit das Recht, unentgeltlich Auskunft über Herkunft, Empfänger und Zweck Ihrer gespeicherten personenbezogenen Daten zu erhalten. Sie haben außerdem ein Recht, die Berichtigung oder Löschung dieser Daten zu verlangen.</p>
-    <p>Die Löschung Ihrer Daten beim Discord Bot können Sie ganz einfach und selbstständig durchführen, indem Sie den Befehl <code>/datenloeschung</code> im Discord Chat eingeben. Dadurch werden alle Ihre personenbezogenen Einträge sofort und unwiderruflich aus unserer Datenbank gelöscht.</p>
+    <h2>4. Ihre Rechte &amp; Datenlöschung (DSGVO)</h2>
+    <p>Sie haben jederzeit das Recht auf Auskunft, Berichtigung sowie vollständige Löschung Ihrer gespeicherten personenbezogenen Daten.</p>
+    <p>Sie können jederzeit <strong>alle</strong> über Sie gespeicherten Daten selbstständig einsehen und löschen, indem Sie sich auf <a href="/dashboard">my.thegridcom.org/dashboard</a> mit Discord einloggen und im Bereich <strong>„Gespeicherte Daten &amp; Datenlöschung“</strong> die Löschung mit <code>LÖSCHEN</code> bestätigen. Dabei werden sämtliche Einträge zu Ihrer Discord-ID aus allen oben genannten Tabellen (inklusive XP/Level, Wrapped-Statistiken, gespielten Spielen, Share-Links, Codes, Giveaways, Lobby-Alerts und Tickets) sofort und unwiderruflich gelöscht.</p>
 
     <h2>5. Kontakt</h2>
     <p>Bei Anfragen zum Datenschutz wende dich bitte an das Server-Team über unser Discord Ticket-System oder per E-Mail an:<br>

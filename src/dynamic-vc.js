@@ -1,5 +1,6 @@
 import { ChannelType, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { db } from './database/database.js';
+import { trackDynamicVcCreated } from './wrapped.js';
 
 const TARGET_VC_ID = '1294684126938660894';
 
@@ -25,6 +26,7 @@ export function setupDynamicVCs(client) {
         try {
           // Move member to the new channel
           await member.voice.setChannel(newChannel);
+          await trackDynamicVcCreated(member.id);
         } catch (moveErr) {
           console.error('User left before moving to dynamic VC. Deleting channel...', moveErr.message);
           await newChannel.delete('Nutzer hat den Voice Channel vorher verlassen').catch(() => {});

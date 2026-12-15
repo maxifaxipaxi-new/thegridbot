@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import axios from 'axios';
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from 'discord.js';
 import { db } from './database/database.js';
+import { trackTwitchStreamDetected, trackTwitchStreamAnnounced } from './wrapped.js';
 const ANNOUNCEMENT_CHANNEL_ID = '1294799305357660214';
 
 let isAnnouncementsStarted = false;
@@ -57,6 +58,7 @@ async function checkTwitch(client) {
 
         const hasPosted = await db.hasPostedStream(streamId);
         if (!hasPosted) {
+          await trackTwitchStreamDetected(stream.user_login || streamer.username, stream.game_name || '');
           const sent = await sendTwitchDM(client, stream, streamer.discordUserId);
           if (sent) {
             await db.markStreamPosted(streamId);
@@ -87,6 +89,7 @@ async function postTwitchAnnouncement(client, stream) {
       .setFooter({ text: 'Twitch Livestream' });
 
     await channel.send({ content: `<@&1528762995923226866>\nHey zusammen, ${stream.user_name} ist live! Schaut rein: ${streamUrl}`, embeds: [embed] });
+    await trackTwitchStreamAnnounced(stream.user_login, stream.game_name || '');
     console.log(`Twitch Announcement für ${stream.user_name} gesendet.`);
   } catch (err) {
     console.error('Fehler beim Senden des Twitch Announcements:', err);

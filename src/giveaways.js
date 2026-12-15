@@ -1,5 +1,6 @@
 import { EmbedBuilder } from 'discord.js';
 import { db } from './database/database.js';
+import { trackGiveawayEnd } from './wrapped.js';
 
 export function startGiveawayScheduler(client) {
   // Check giveaways every minute
@@ -33,6 +34,8 @@ export async function endGiveaway(client, giveaway) {
       const shuffled = entries.sort(() => 0.5 - Math.random());
       winners = shuffled.slice(0, giveaway.winnerCount);
     }
+
+    await trackGiveawayEnd(winners);
 
     // 3. Edit original message
     const channel = client.channels.cache.get(giveaway.channelId);

@@ -1,0 +1,459 @@
+<style>
+    .share-tile-wrap {
+        max-width: 520px;
+        width: 100%;
+    }
+    .share-tile {
+        background: #131a26;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        padding: 22px;
+        color: #f8fafc;
+        position: relative;
+        overflow: hidden;
+    }
+    .share-tile::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: #f97316;
+    }
+    .share-tile-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+    .share-user {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+    .share-avatar {
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 2px solid rgba(249, 115, 22, 0.6);
+        flex-shrink: 0;
+    }
+    .share-name {
+        font-size: 17px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .share-sub {
+        font-size: 12px;
+        color: #94a3b8;
+    }
+    .share-brand {
+        text-align: right;
+        flex-shrink: 0;
+    }
+    .share-brand-title {
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: -0.2px;
+    }
+    .share-brand-title span { color: #f97316; }
+    .share-brand-year {
+        font-size: 11px;
+        color: #94a3b8;
+        font-weight: 600;
+    }
+    .share-meta-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: #cbd5e1;
+        margin-bottom: 14px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .share-tag {
+        padding: 3px 9px;
+        border-radius: 6px;
+        background: rgba(249, 115, 22, 0.14);
+        color: #fdba74;
+        font-weight: 600;
+    }
+    .share-stats {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+    .share-stat {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 10px;
+        padding: 11px 13px;
+    }
+    .share-stat-label {
+        font-size: 11px;
+        color: #94a3b8;
+        margin-bottom: 3px;
+    }
+    .share-stat-val {
+        font-size: 17px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .share-tile-foot {
+        margin-top: 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 11px;
+        color: #64748b;
+    }
+    .share-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+        align-items: center;
+    }
+    .share-btn {
+        padding: 8px 14px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.05);
+        color: #f8fafc;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-family: inherit;
+        text-decoration: none;
+    }
+    .share-btn:hover { background: rgba(255, 255, 255, 0.1); }
+    .share-btn-primary {
+        background: #f97316;
+        border-color: #f97316;
+        color: #ffffff;
+    }
+    .share-btn-primary:hover { background: #ea580c; }
+    .share-link-box {
+        margin-top: 10px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+    .share-link-input {
+        flex: 1;
+        background: #0b0f17;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: #cbd5e1;
+        padding: 8px 11px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-family: monospace;
+    }
+</style>
+
+<div class="share-tile-wrap">
+    <div class="share-tile" id="wrapped-share-tile">
+        <div class="share-tile-top">
+            <div class="share-user">
+                <img src="/api/wrapped/avatar/<%= shareCard.userId %>" onerror="this.src='<%= shareCard.avatarUrl %>'" alt="Avatar" class="share-avatar">
+                <div style="min-width: 0;">
+                    <div class="share-name"><%= shareCard.displayName %></div>
+                    <div class="share-sub">@<%= shareCard.username %></div>
+                </div>
+            </div>
+            <div class="share-brand">
+                <div class="share-brand-title">the <span>grid.</span></div>
+                <div class="share-brand-year">WRAPPED <%= shareCard.year %></div>
+            </div>
+        </div>
+
+        <div class="share-meta-row">
+            <span class="share-tag"><%= shareCard.persona.emoji %> <%= shareCard.persona.title %></span>
+            <span>Level <%= shareCard.level %></span>
+            <% if (shareCard.yearRank) { %>
+                <span>· Rang #<%= shareCard.yearRank %></span>
+            <% } %>
+        </div>
+
+        <div class="share-stats">
+            <div class="share-stat">
+                <div class="share-stat-label">XP (<%= shareCard.year %>)</div>
+                <div class="share-stat-val" style="color: #f97316;"><%= shareCard.totalXp.toLocaleString('de-DE') %></div>
+            </div>
+            <div class="share-stat">
+                <div class="share-stat-label">Voice-Zeit</div>
+                <div class="share-stat-val"><%= shareCard.voiceFormatted %></div>
+            </div>
+            <div class="share-stat">
+                <div class="share-stat-label">Nachrichten</div>
+                <div class="share-stat-val"><%= shareCard.messagesCount.toLocaleString('de-DE') %></div>
+            </div>
+            <div class="share-stat">
+                <div class="share-stat-label"><%= shareCard.topGame ? 'Top-Spiel' : 'Spielzeit' %></div>
+                <div class="share-stat-val"><%= shareCard.topGame ? shareCard.topGame : shareCard.totalPlayFormatted %></div>
+            </div>
+        </div>
+
+        <div class="share-tile-foot">
+            <span><%= shareCard.peakMonth ? `Aktivster Monat: ${shareCard.peakMonth}` : 'Community Jahresrückblick' %></span>
+            <span>my.thegridcom.org</span>
+        </div>
+    </div>
+
+    <div class="share-actions">
+        <button type="button" class="share-btn share-btn-primary" onclick="exportWrappedTilePng()">
+            <i class="fa-solid fa-download"></i> Als Bild speichern
+        </button>
+
+        <% if (locals.allowCreateShare) { %>
+            <button type="button" class="share-btn" id="btn-create-share" onclick="createOrCopyShareLink()">
+                <i class="fa-solid fa-link"></i> <span id="share-btn-label"><%= locals.existingShare ? 'Link kopieren' : 'Teilen-Link erstellen' %></span>
+            </button>
+        <% } else if (locals.shareUrl) { %>
+            <button type="button" class="share-btn" onclick="copyShareUrl('<%= shareUrl %>', this)">
+                <i class="fa-solid fa-link"></i> Link kopieren
+            </button>
+        <% } %>
+    </div>
+
+    <div class="share-link-box" id="share-link-box" style="<%= locals.existingShare ? '' : 'display: none;' %>">
+        <input type="text" readonly class="share-link-input" id="share-link-input" value="<%= locals.existingShare || '' %>" onclick="this.select()">
+        <a href="<%= locals.existingShare || '#' %>" target="_blank" class="share-btn" id="share-link-open" title="Öffnen">
+            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+        </a>
+    </div>
+</div>
+
+<script>
+    const WRAPPED_TILE_DATA = <%- JSON.stringify({
+        userId: shareCard.userId,
+        year: shareCard.year,
+        displayName: shareCard.displayName,
+        username: shareCard.username,
+        level: shareCard.level,
+        yearRank: shareCard.yearRank,
+        totalXp: shareCard.totalXp.toLocaleString('de-DE'),
+        voiceFormatted: shareCard.voiceFormatted,
+        messagesCount: shareCard.messagesCount.toLocaleString('de-DE'),
+        fourthLabel: shareCard.topGame ? 'Top-Spiel' : 'Spielzeit',
+        fourthVal: shareCard.topGame ? shareCard.topGame : shareCard.totalPlayFormatted,
+        persona: `${shareCard.persona.emoji} ${shareCard.persona.title}`,
+        footerLeft: shareCard.peakMonth ? `Aktivster Monat: ${shareCard.peakMonth}` : 'Community Jahresrückblick'
+    }) %>;
+
+    async function copyShareUrl(url, btn) {
+        try {
+            await navigator.clipboard.writeText(url);
+            if (btn) {
+                const orig = btn.innerHTML;
+                btn.innerHTML = '<i class="fa-solid fa-check"></i> Kopiert!';
+                setTimeout(() => { btn.innerHTML = orig; }, 2000);
+            }
+        } catch (e) {}
+    }
+
+    async function createOrCopyShareLink() {
+        const input = document.getElementById('share-link-input');
+        const box = document.getElementById('share-link-box');
+        const label = document.getElementById('share-btn-label');
+        const openLink = document.getElementById('share-link-open');
+
+        if (input && input.value) {
+            await copyShareUrl(input.value, document.getElementById('btn-create-share'));
+            return;
+        }
+
+        try {
+            const res = await fetch('/api/wrapped/share', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ year: WRAPPED_TILE_DATA.year })
+            });
+            const data = await res.json();
+            if (data.shareUrl) {
+                input.value = data.shareUrl;
+                openLink.href = data.shareUrl;
+                box.style.display = 'flex';
+                label.textContent = 'Link kopieren';
+                await copyShareUrl(data.shareUrl, document.getElementById('btn-create-share'));
+            }
+        } catch (err) {
+            alert('Fehler beim Erstellen des Links.');
+        }
+    }
+
+    function loadImageSafe(src) {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => resolve(img);
+            img.onerror = () => resolve(null);
+            img.src = src;
+        });
+    }
+
+    function drawRoundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+    }
+
+    function truncateText(ctx, text, maxWidth) {
+        let str = String(text || '');
+        if (ctx.measureText(str).width <= maxWidth) return str;
+        while (str.length > 1 && ctx.measureText(str + '…').width > maxWidth) {
+            str = str.slice(0, -1);
+        }
+        return str + '…';
+    }
+
+    async function exportWrappedTilePng() {
+        const d = WRAPPED_TILE_DATA;
+        const scale = 2;
+        const W = 520;
+        const H = 310;
+        const canvas = document.createElement('canvas');
+        canvas.width = W * scale;
+        canvas.height = H * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(scale, scale);
+
+        // Card background
+        drawRoundRect(ctx, 0, 0, W, H, 16);
+        ctx.fillStyle = '#131a26';
+        ctx.fill();
+
+        // Top orange accent stripe
+        ctx.save();
+        drawRoundRect(ctx, 0, 0, W, H, 16);
+        ctx.clip();
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(0, 0, W, 3);
+        ctx.restore();
+
+        // Subtle outer border
+        drawRoundRect(ctx, 0.5, 0.5, W - 1, H - 1, 16);
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Avatar
+        const avatarImg = await loadImageSafe(`/api/wrapped/avatar/${d.userId}`);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(45, 45, 23, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        if (avatarImg) {
+            ctx.drawImage(avatarImg, 22, 22, 46, 46);
+        } else {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(22, 22, 46, 46);
+        }
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(45, 45, 23, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(249,115,22,0.7)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // User name & handle
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '700 17px Inter, -apple-system, sans-serif';
+        ctx.fillText(truncateText(ctx, d.displayName, 260), 80, 42);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '400 12px Inter, -apple-system, sans-serif';
+        ctx.fillText(truncateText(ctx, '@' + d.username, 260), 80, 60);
+
+        // Brand top right
+        ctx.textAlign = 'right';
+        ctx.font = '800 13px Inter, -apple-system, sans-serif';
+        const gridW = ctx.measureText('grid.').width;
+        ctx.fillStyle = '#f97316';
+        ctx.fillText('grid.', W - 22, 41);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText('the ', W - 22 - gridW, 41);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 11px Inter, -apple-system, sans-serif';
+        ctx.fillText(`WRAPPED ${d.year}`, W - 22, 57);
+        ctx.textAlign = 'left';
+
+        // Persona badge + level/rank
+        ctx.font = '600 12px Inter, -apple-system, sans-serif';
+        const badgeText = d.persona;
+        const badgeW = Math.min(240, ctx.measureText(badgeText).width + 18);
+        drawRoundRect(ctx, 22, 82, badgeW, 24, 6);
+        ctx.fillStyle = 'rgba(249,115,22,0.16)';
+        ctx.fill();
+        ctx.fillStyle = '#fdba74';
+        ctx.fillText(truncateText(ctx, badgeText, 222), 31, 98);
+
+        ctx.fillStyle = '#cbd5e1';
+        const metaText = `Level ${d.level}${d.yearRank ? '  ·  Rang #' + d.yearRank : ''}`;
+        ctx.fillText(metaText, 22 + badgeW + 10, 98);
+
+        // Divider
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(22, 118, W - 44, 1);
+
+        // 2x2 Stats Grid
+        const stats = [
+            { label: `XP (${d.year})`, val: d.totalXp, color: '#f97316' },
+            { label: 'Voice-Zeit', val: d.voiceFormatted, color: '#f8fafc' },
+            { label: 'Nachrichten', val: d.messagesCount, color: '#f8fafc' },
+            { label: d.fourthLabel, val: d.fourthVal, color: '#f8fafc' }
+        ];
+        const cardW = (W - 44 - 10) / 2;
+        const cardH = 66;
+        stats.forEach((st, idx) => {
+            const col = idx % 2;
+            const row = Math.floor(idx / 2);
+            const sx = 22 + col * (cardW + 10);
+            const sy = 132 + row * (cardH + 10);
+
+            drawRoundRect(ctx, sx, sy, cardW, cardH, 10);
+            ctx.fillStyle = 'rgba(255,255,255,0.03)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '500 11px Inter, -apple-system, sans-serif';
+            ctx.fillText(st.label, sx + 13, sy + 23);
+
+            ctx.fillStyle = st.color;
+            ctx.font = '700 17px Inter, -apple-system, sans-serif';
+            ctx.fillText(truncateText(ctx, st.val, cardW - 26), sx + 13, sy + 48);
+        });
+
+        // Footer
+        ctx.fillStyle = '#64748b';
+        ctx.font = '500 11px Inter, -apple-system, sans-serif';
+        ctx.fillText(d.footerLeft, 22, H - 18);
+        ctx.textAlign = 'right';
+        ctx.fillText('my.thegridcom.org', W - 22, H - 18);
+
+        const link = document.createElement('a');
+        link.download = `the-grid-wrapped-${d.year}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+    }
+</script>

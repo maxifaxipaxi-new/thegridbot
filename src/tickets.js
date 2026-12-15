@@ -1,5 +1,6 @@
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits, MessageFlags } from 'discord.js';
 import { db } from './database/database.js';
+import { trackTicketOpened } from './wrapped.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -109,6 +110,7 @@ export async function handleTicketButton(interaction) {
       });
 
       await db.createTicket(newChannel.id, user.id, user.username);
+      await trackTicketOpened(user.id);
 
       const welcomeEmbed = new EmbedBuilder()
         .setTitle('🎫 Ticket eröffnet')

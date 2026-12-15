@@ -7,11 +7,12 @@ import fs from 'node:fs/promises';
 import { db } from '../database/database.js';
 import { deleteTicketChannel, createSupportPanel } from '../tickets.js';
 import { createLobbyPanel, getOrCreateLobbyThread } from '../lobby-system.js';
-import { updateUserXPFromDashboard } from '../leveling.js';
+import { updateUserXPFromDashboard, checkGridBoost, getRequiredXP, LEVEL_THRESHOLDS, LEVEL_ROLES } from '../leveling.js';
 import { EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import multer from 'multer';
 import { startRadio, stopRadio } from '../radio.js';
 import { checkServerStatus, getExpirationInfo } from '../server-ping.js';
+import { buildWrappedViewData, buildWrappedShareData, getLiveGuildSnapshot, formatVoiceDuration } from '../wrapped.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -55,9 +56,19 @@ export function startDashboard(client) {
   const TEAM_ROLE_ID = process.env.TEAM_ROLE_ID; // The role ID that is allowed to view
   const GUILD_ID = '1294669609349283925';
 
-  const checkAuth = (req, res, next) => {
-    if (req.session.user && (req.session.user.isOwner || req.session.user.isTeam)) {
+  const checkUser = (req, res, next) => {
+    if (req.session.user) {
       return next();
+    }
+    res.redirect('/');
+  };
+
+  const checkAuth = (req, res, next) => {
+    if (req.session.user && (req.session.user.isOwner || req.session.user.isTeam || req.session.user.isAdmin)) {
+      return next();
+    }
+    if (req.session.user) {
+      return res.redirect('/error');
     }
     res.redirect('/');
   };
@@ -78,13 +89,14 @@ export function startDashboard(client) {
 
   app.get('/', (req, res) => {
     if (req.session.user) {
-      if (req.session.user.isOwner || req.session.user.isTeam) {
-        return res.redirect('/dashboard');
-      } else {
-        return res.redirect('/error');
-      }
+      return res.redirect('/dashboard');
     }
-    res.render('index', { clientId: CLIENT_ID, redirectUri: encodeURIComponent(REDIRECT_URI) });
+    res.render('index', {
+      clientId: CLIENT_ID,
+      redirectUri: encodeURIComponent(REDIRECT_URI),
+      deleted: req.query.deleted === '1',
+      error: req.query.error || null
+    });
   });
 
   app.get('/leaderboard', async (req, res) => {
@@ -217,16 +229,20 @@ export function startDashboard(client) {
       });
       const userData = userResponse.data;
 
-      // Verify role and permissions in the specific guild using Bot API
+      // Verify guild membership, join date, role and permissions in the specific guild using Bot API
       let isTeam = false;
       let isOwner = (userData.id === OWNER_ID);
       let isAdmin = isOwner;
+      let inGuild = false;
+      let joinedAt = null;
 
       try {
         const guildMemberResponse = await axios.get(`https://discord.com/api/guilds/${GUILD_ID}/members/${userData.id}`, {
           headers: { Authorization: `Bot ${BOT_TOKEN}` }
         });
-        const roles = guildMemberResponse.data.roles;
+        inGuild = true;
+        joinedAt = guildMemberResponse.data.joined_at || null;
+        const roles = guildMemberResponse.data.roles || [];
         if (TEAM_ROLE_ID && roles.includes(TEAM_ROLE_ID)) {
           isTeam = true;
         }
@@ -239,30 +255,333 @@ export function startDashboard(client) {
           const guild = client.guilds.cache.get(GUILD_ID);
           if (guild) {
             const member = await guild.members.fetch(userData.id).catch(() => null);
-            if (member && member.permissions.has(PermissionFlagsBits.Administrator)) {
-              isAdmin = true;
+            if (member) {
+              inGuild = true;
+              if (!joinedAt && member.joinedAt) {
+                joinedAt = member.joinedAt.toISOString();
+              }
+              if (member.permissions.has(PermissionFlagsBits.Administrator)) {
+                isAdmin = true;
+              }
+              if (TEAM_ROLE_ID && member.roles.cache.has(TEAM_ROLE_ID)) {
+                isTeam = true;
+              }
             }
           }
         } catch (e) {}
       }
 
-      // Allow access if owner, admin or has the team role
-      if (isOwner || isTeam || isAdmin) {
-        userData.isOwner = isOwner;
-        userData.isTeam = isTeam;
-        userData.isAdmin = isAdmin;
-        req.session.user = userData;
-        res.redirect('/dashboard');
-      } else {
-        res.redirect('/error');
-      }
+      // Allow login for all Discord users (User Dashboard is open to everyone; Admins get extra button)
+      userData.isOwner = isOwner;
+      userData.isTeam = isTeam;
+      userData.isAdmin = isAdmin;
+      userData.inGuild = inGuild;
+      userData.joinedAt = joinedAt;
+      req.session.user = userData;
+      res.redirect('/dashboard');
     } catch (error) {
       console.error('Error during Discord OAuth callback:', error.response?.data || error.message);
       res.redirect('/?error=OAuthFailed');
     }
   });
 
-  app.get('/dashboard', checkAuth, async (req, res) => {
+  // ==========================================
+  // USER DASHBOARD (For all logged-in users at /dashboard)
+  // ==========================================
+
+  app.get('/me', checkUser, (req, res) => res.redirect('/dashboard'));
+  app.get('/user', checkUser, (req, res) => res.redirect('/dashboard'));
+
+  app.get('/dashboard', checkUser, async (req, res) => {
+    try {
+      const sessionUser = req.session.user;
+      const userId = sessionUser.id;
+
+      let inGuild = Boolean(sessionUser.inGuild);
+      let joinedAt = sessionUser.joinedAt || null;
+      let hasBonus = false;
+
+      if (client.isReady()) {
+        try {
+          const guild = client.guilds.cache.get(GUILD_ID);
+          if (guild) {
+            const member = await guild.members.fetch(userId).catch(() => null);
+            if (member) {
+              inGuild = true;
+              if (member.joinedAt) {
+                joinedAt = member.joinedAt.toISOString();
+                sessionUser.joinedAt = joinedAt;
+              }
+              sessionUser.inGuild = true;
+            }
+          }
+          hasBonus = await checkGridBoost(client, userId);
+        } catch (e) {}
+      } else if (!joinedAt) {
+        try {
+          const guildMemberResponse = await axios.get(`https://discord.com/api/guilds/${GUILD_ID}/members/${userId}`, {
+            headers: { Authorization: `Bot ${BOT_TOKEN}` }
+          });
+          inGuild = true;
+          joinedAt = guildMemberResponse.data.joined_at || null;
+        } catch (e) {}
+      }
+
+      const userProfile = await db.getUserProfile(userId);
+      if (!client.isReady() && userProfile) {
+        hasBonus = userProfile.hasBonus === 1;
+      }
+
+      const xp = userProfile?.xp || 0;
+      const level = userProfile?.level || 0;
+      const nextXp = getRequiredXP(level);
+      const prevXp = level > 0 ? (LEVEL_THRESHOLDS[level] || 0) : 0;
+
+      let progressPercent = 0;
+      let xpRemaining = 0;
+      if (nextXp === 'MAX') {
+        progressPercent = 100;
+      } else {
+        const xpInLevel = Math.max(0, xp - prevXp);
+        const xpNeeded = Math.max(1, nextXp - prevXp);
+        progressPercent = Math.min(100, Math.round((xpInLevel / xpNeeded) * 100));
+        xpRemaining = Math.max(0, nextXp - xp);
+      }
+
+      const allUsers = await db.getAllUsers();
+      const sortedUsers = Object.entries(allUsers).sort((a, b) => b[1].xp - a[1].xp);
+      const rankIndex = sortedUsers.findIndex(u => u[0] === userId);
+      const rank = rankIndex !== -1 ? rankIndex + 1 : null;
+
+      const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+      const lastWeekly = userProfile?.lastWeeklyTimestamp || 0;
+      const weeklyDiff = Date.now() - lastWeekly;
+      const weeklyClaimable = weeklyDiff >= sevenDaysMs;
+      let weeklyNextText = 'Jetzt in Discord mit /weekly abholbar!';
+      if (!weeklyClaimable) {
+        const left = sevenDaysMs - weeklyDiff;
+        const d = Math.floor(left / (1000 * 60 * 60 * 24));
+        const h = Math.floor((left % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        weeklyNextText = `Wieder verfügbar in ${d} Tagen, ${h} Std.`;
+      }
+
+      const alerts = await db.getUserAlerts(userId);
+      const dataSummary = await db.getUserDataSummary(userId);
+      const wrappedEnabled = await db.isWrappedEnabled();
+      const wrappedData = wrappedEnabled ? await buildWrappedViewData(client, GUILD_ID, userId) : null;
+
+      // Compute join duration
+      let joinedFormatted = null;
+      let memberSinceDays = null;
+      if (joinedAt) {
+        const joinDate = new Date(joinedAt);
+        if (!isNaN(joinDate.getTime())) {
+          joinedFormatted = joinDate.toLocaleDateString('de-DE', {
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric'
+          });
+          memberSinceDays = Math.max(0, Math.floor((Date.now() - joinDate.getTime()) / (1000 * 60 * 60 * 24)));
+        }
+      }
+
+      const canAccessAdmin = Boolean(sessionUser.isOwner || sessionUser.isAdmin || sessionUser.isTeam);
+
+      res.render('user_dashboard', {
+        user: sessionUser,
+        inGuild,
+        joinedFormatted,
+        memberSinceDays,
+        xp,
+        level,
+        nextXp,
+        progressPercent,
+        xpRemaining,
+        rank,
+        totalRankedUsers: sortedUsers.length,
+        hasBonus,
+        weeklyClaimable,
+        weeklyNextText,
+        lastMessageTimestamp: userProfile?.lastMessageTimestamp || 0,
+        alerts,
+        dataSummary,
+        wrappedEnabled,
+        wrapped: wrappedData,
+        canAccessAdmin,
+        error: req.query.error || null,
+        success: req.query.success || null
+      });
+    } catch (err) {
+      console.error('Fehler beim Laden des User-Dashboards:', err);
+      res.status(500).send('Fehler beim Laden deines Dashboards.');
+    }
+  });
+
+  const handleDeleteUserData = async (req, res) => {
+    try {
+      const userId = req.session.user.id;
+      const confirmText = (req.body.confirm || '').trim().toUpperCase();
+      if (confirmText !== 'LÖSCHEN' && confirmText !== 'LOESCHEN' && confirmText !== 'DELETE') {
+        return res.redirect('/dashboard?error=' + encodeURIComponent('Bitte gib zur Bestätigung LÖSCHEN ein.'));
+      }
+
+      await db.deleteAllUserData(userId);
+
+      // Remove level roles on Discord if bot is ready
+      if (client.isReady()) {
+        try {
+          const guild = client.guilds.cache.get(GUILD_ID);
+          if (guild) {
+            const member = await guild.members.fetch(userId).catch(() => null);
+            if (member) {
+              for (const roleId of Object.values(LEVEL_ROLES)) {
+                if (member.roles.cache.has(roleId)) {
+                  await member.roles.remove(roleId).catch(() => {});
+                }
+              }
+            }
+          }
+        } catch (e) {}
+      }
+
+      req.session.destroy(() => {
+        res.redirect('/?deleted=1');
+      });
+    } catch (err) {
+      console.error('Fehler beim Löschen der User-Daten:', err);
+      res.redirect('/dashboard?error=' + encodeURIComponent('Fehler beim Löschen deiner Daten. Bitte versuche es erneut.'));
+    }
+  };
+
+  app.post('/dashboard/delete-data', checkUser, handleDeleteUserData);
+  app.post('/user/delete-data', checkUser, handleDeleteUserData);
+
+  // ==========================================
+  // THE GRID WRAPPED (Personal + Community + Share)
+  // ==========================================
+
+  app.post('/api/wrapped/share', checkUser, async (req, res) => {
+    try {
+      const wrappedEnabled = await db.isWrappedEnabled();
+      const canAccessAdmin = Boolean(req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam);
+      if (!wrappedEnabled && !canAccessAdmin) {
+        return res.status(403).json({ error: 'Wrapped ist aktuell nicht freigeschaltet.' });
+      }
+      const year = parseInt(req.body?.year, 10) || db._getBerlinDateParts(Date.now()).year;
+      const share = await db.getOrCreateWrappedShare(req.session.user.id, year);
+      const baseUrl = `${req.protocol}://${req.get('host')}`;
+      res.json({
+        shareId: share.shareId,
+        sharePath: `/wrapped/share/${share.shareId}`,
+        shareUrl: `${baseUrl}/wrapped/share/${share.shareId}`
+      });
+    } catch (err) {
+      console.error('Fehler beim Erstellen des Wrapped Share-Links:', err);
+      res.status(500).json({ error: 'Share-Link konnte nicht erstellt werden.' });
+    }
+  });
+
+  app.get('/api/wrapped/avatar/:userId', async (req, res) => {
+    try {
+      const targetUserId = req.params.userId;
+      let avatarUrl = 'https://cdn.discordapp.com/embed/avatars/0.png';
+
+      if (req.session.user && req.session.user.id === targetUserId && req.session.user.avatar) {
+        avatarUrl = `https://cdn.discordapp.com/avatars/${targetUserId}/${req.session.user.avatar}.png?size=256`;
+      } else if (client.isReady()) {
+        const u = await client.users.fetch(targetUserId).catch(() => null);
+        if (u) avatarUrl = u.displayAvatarURL({ extension: 'png', size: 256 });
+      } else if (BOT_TOKEN) {
+        const uRes = await axios.get(`https://discord.com/api/users/${targetUserId}`, {
+          headers: { Authorization: `Bot ${BOT_TOKEN}` }
+        }).catch(() => null);
+        if (uRes?.data?.avatar) {
+          avatarUrl = `https://cdn.discordapp.com/avatars/${targetUserId}/${uRes.data.avatar}.png?size=256`;
+        }
+      }
+
+      const imgRes = await axios.get(avatarUrl, { responseType: 'arraybuffer', timeout: 5000 });
+      res.set('Content-Type', imgRes.headers['content-type'] || 'image/png');
+      res.set('Cache-Control', 'public, max-age=3600');
+      res.send(Buffer.from(imgRes.data));
+    } catch (err) {
+      res.status(404).end();
+    }
+  });
+
+  app.get('/wrapped/share/:shareId', async (req, res) => {
+    try {
+      const wrappedEnabled = await db.isWrappedEnabled();
+      const canAccessAdmin = Boolean(req.session.user && (req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam));
+      if (!wrappedEnabled && !canAccessAdmin) {
+        return res.redirect(req.session.user ? '/dashboard' : '/');
+      }
+
+      const share = await db.getWrappedShare(req.params.shareId);
+      if (!share) {
+        return res.status(404).render('wrapped_share', {
+          share: null,
+          shareCard: null,
+          user: req.session.user || null,
+          canAccessAdmin,
+          shareUrl: ''
+        });
+      }
+
+      const shareCard = await buildWrappedShareData(client, share.userId, share.year, BOT_TOKEN);
+      const shareUrl = `${req.protocol}://${req.get('host')}/wrapped/share/${share.shareId}`;
+
+      res.render('wrapped_share', {
+        share,
+        shareCard,
+        user: req.session.user || null,
+        canAccessAdmin,
+        shareUrl
+      });
+    } catch (err) {
+      console.error('Fehler beim Laden des Shared Wrapped:', err);
+      res.status(500).send('Fehler beim Laden der Wrapped-Karte.');
+    }
+  });
+
+  const renderWrappedPage = async (req, res, requestedYear) => {
+    try {
+      const wrappedEnabled = await db.isWrappedEnabled();
+      const canAccessAdmin = Boolean(req.session.user && (req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam));
+      if (!wrappedEnabled && !canAccessAdmin) {
+        return res.redirect(req.session.user ? '/dashboard' : '/');
+      }
+      const userId = req.session.user?.id || null;
+      const wrappedData = await buildWrappedViewData(client, GUILD_ID, userId, requestedYear);
+      let shareCard = null;
+      let existingShare = null;
+      if (userId) {
+        shareCard = await buildWrappedShareData(client, userId, wrappedData.year, BOT_TOKEN);
+        const existingRow = await db.getWrappedShareByUser(userId, wrappedData.year);
+        if (existingRow) {
+          existingShare = `${req.protocol}://${req.get('host')}/wrapped/share/${existingRow.shareId}`;
+        }
+      }
+      res.render('wrapped', {
+        user: req.session.user || null,
+        wrapped: wrappedData,
+        shareCard,
+        existingShare,
+        wrappedEnabled,
+        canAccessAdmin
+      });
+    } catch (err) {
+      console.error('Fehler beim Laden der Wrapped-Seite:', err);
+      res.status(500).send('Fehler beim Laden der Wrapped-Seite.');
+    }
+  };
+
+  app.get('/wrapped', (req, res) => renderWrappedPage(req, res, req.query.year));
+  app.get('/wrapped/:year', (req, res) => renderWrappedPage(req, res, req.params.year));
+
+  app.get('/admin', checkAuth, (req, res) => res.redirect('/management'));
+
+  app.get('/management', checkAuth, async (req, res) => {
     // Determine Bot Status and Member count
     let botStatus = client.isReady() ? 'Online' : 'Offline';
     let targetGuildMemberCount = 'N/A';
@@ -295,8 +614,50 @@ export function startDashboard(client) {
       botStatus: botStatus,
       targetGuildMembers: targetGuildMemberCount
     };
+
+    const wrappedEnabled = await db.isWrappedEnabled();
     
-    res.render('dashboard', { user: req.session.user, stats, error: req.query.error, success: req.query.success });
+    res.render('dashboard', { user: req.session.user, stats, wrappedEnabled, error: req.query.error, success: req.query.success });
+  });
+
+  app.get('/management/status', checkAuth, async (req, res) => {
+    try {
+      const live = getLiveGuildSnapshot(client, GUILD_ID);
+      const history = await db.getStatusBoardStats();
+      res.render('status_board', {
+        user: req.session.user,
+        live,
+        history,
+        formatVoiceDuration
+      });
+    } catch (err) {
+      console.error('Fehler beim Laden des Live-Status-Boards:', err);
+      res.redirect('/management?error=Fehler beim Laden des Live-Status-Boards');
+    }
+  });
+
+  app.get('/api/management/status', checkAuth, async (req, res) => {
+    try {
+      const live = getLiveGuildSnapshot(client, GUILD_ID);
+      const history = await db.getStatusBoardStats();
+      res.json({ live, history });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/dashboard/wrapped/toggle', checkAdmin, async (req, res) => {
+    try {
+      const current = await db.isWrappedEnabled();
+      await db.setWrappedEnabled(!current);
+      const msg = !current
+        ? 'the grid. Wrapped ist jetzt für alle User sichtbar!'
+        : 'the grid. Wrapped wurde wieder für normale User verborgen.';
+      res.redirect('/management?success=' + encodeURIComponent(msg));
+    } catch (err) {
+      console.error('Fehler beim Umschalten von Wrapped:', err);
+      res.redirect('/management?error=' + encodeURIComponent('Fehler beim Ändern der Wrapped-Freischaltung.'));
+    }
   });
 
   // DB Editor Routes (Owner Only)
@@ -981,7 +1342,7 @@ export function startDashboard(client) {
       });
     } catch (err) {
       console.error('Fehler beim Laden der Lobbys & Games:', err);
-      res.redirect('/dashboard?error=Fehler beim Laden');
+      res.redirect('/management?error=Fehler beim Laden');
     }
   });
 
@@ -1112,26 +1473,26 @@ export function startDashboard(client) {
           if (client.isReady()) break;
           await new Promise(resolve => setTimeout(resolve, 100));
         }
-        res.redirect('/dashboard?success=Bot gestartet');
+        res.redirect('/management?success=Bot gestartet');
       } catch (err) {
-        res.redirect('/dashboard?error=Fehler beim Starten');
+        res.redirect('/management?error=Fehler beim Starten');
       }
     } else {
-      res.redirect('/dashboard?error=Bot ist bereits online');
+      res.redirect('/management?error=Bot ist bereits online');
     }
   });
 
   app.post('/api/bot/stop', checkOwner, async (req, res) => {
     if (client.isReady()) {
       client.destroy();
-      res.redirect('/dashboard?success=Bot gestoppt');
+      res.redirect('/management?success=Bot gestoppt');
     } else {
-      res.redirect('/dashboard?error=Bot ist bereits offline');
+      res.redirect('/management?error=Bot ist bereits offline');
     }
   });
 
   app.get('/error', (req, res) => {
-    res.render('error');
+    res.render('error', { user: req.session.user || null });
   });
 
   app.get('/logout', (req, res) => {
@@ -1145,6 +1506,10 @@ export function startDashboard(client) {
   });
 
   app.get('/datenschutzerklaerung', (req, res) => {
+    res.render('datenschutz');
+  });
+
+  app.get('/datenschutz', (req, res) => {
     res.render('datenschutz');
   });
 

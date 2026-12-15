@@ -13,6 +13,7 @@ import {
   MessageFlags
 } from 'discord.js';
 import { db } from './database/database.js';
+import { trackLfgCreated, trackLobbyCodeShared } from './wrapped.js';
 
 export const LOBBY_CHANNEL_ID = '1519069474559496202';
 export const LOBBY_THREAD_NAME = '🔑・Lobby-Codes';
@@ -470,6 +471,7 @@ export async function handleLobbyInteraction(interaction) {
       const sentMsg = await thread.send({ embeds: [embed] });
       const targetChannelId = await getLobbyChannelId();
       await db.addLobbyCode(sentMsg.id, targetChannelId, thread.id, interaction.user.id, gameName, code, note, expiresAt);
+      await trackLobbyCodeShared(interaction.user.id);
 
       return interaction.reply({
         content: `✅ Dein Lobbycode für **${gameName}** wurde erfolgreich im Thread ${thread} geteilt!\nEr wird in 8 Stunden automatisch entfernt.`,
@@ -522,6 +524,7 @@ export async function handleLobbyInteraction(interaction) {
       });
 
       await db.addLfgThread(thread.id, targetChannelId, interaction.user.id, finalGameName, expiresAt);
+      await trackLfgCreated(interaction.user.id);
 
       // Finde Abonnenten
       let subscribers = [];

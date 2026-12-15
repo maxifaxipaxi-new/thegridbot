@@ -125,9 +125,12 @@
         <div class="error-card">
             <span class="icon">🚫</span>
             <h1>Nicht berechtigt</h1>
-            <p>Du hast keine Berechtigung, auf dieses Dashboard zuzugreifen. Nur der Besitzer des Bots kann diese Seite anzeigen.</p>
+            <p>Du hast keine Berechtigung, auf das Admin-Dashboard zuzugreifen. Dieser Bereich ist nur für Admins und das Team bestimmt.</p>
             
-            <a href="/logout" class="btn-home">Zurück zum Login</a>
+            <% if (locals.user) { %>
+                <a href="/dashboard" class="btn-home" style="background: rgba(249, 115, 22, 0.2); border-color: rgba(249, 115, 22, 0.4); margin-bottom: 10px;">Zurück zum Dashboard</a>
+            <% } %>
+            <a href="/logout" class="btn-home">Abmelden &amp; zum Login</a>
         </div>
     </div>
 

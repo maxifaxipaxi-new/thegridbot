@@ -12,6 +12,7 @@ import { handleWaitingRoomJoin, handleWaitingRoomButton } from './waiting-room.j
 import { startGiveawayScheduler } from './giveaways.js';
 import { startLobbyScheduler, handleLobbyInteraction, setupThreadDeleteListener } from './lobby-system.js';
 import { checkServerStatus, getExpirationInfo } from './server-ping.js';
+import { trackCommandUsed, trackCodeRedeem, trackWeeklyClaim, trackGiveawayJoin, trackNewMember, setupPresenceGameTracker } from './wrapped.js';
 
 dotenv.config();
 
@@ -22,6 +23,7 @@ const client = new Client({
     GatewayIntentBits.MessageContent,
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildVoiceStates,
+    GatewayIntentBits.GuildPresences,
   ],
 });
 
@@ -55,6 +57,9 @@ client.once('clientReady', async () => {
 
   // Starte Leveling (Voice-XP und Inaktivität)
   setupLeveling(client);
+
+  // Starte Game-Playtime Tracker für Wrapped
+  setupPresenceGameTracker(client);
 
   // Setup Radio for all guilds
   const guilds = await db.getAllGuildConfigs();
@@ -144,6 +149,11 @@ client.on('messageCreate', async (message) => {
 // Event-Handler für Voice-State-Änderungen (für Warteraum)
 client.on('voiceStateUpdate', (oldState, newState) => {
   handleWaitingRoomJoin(oldState, newState);
+});
+
+// Event-Handler wenn ein neuer User dem Server beitritt
+client.on('guildMemberAdd', async () => {
+  await trackNewMember();
 });
 
 // Event-Handler wenn ein User den Server verlässt: aus XP-Ranking löschen
@@ -255,6 +265,7 @@ client.on('interactionCreate', async (interaction) => {
       }
 
       await db.addGiveawayEntry(giveawayId, interaction.user.id);
+      await trackGiveawayJoin(interaction.user.id);
       return interaction.reply({ content: '🎉 Du nimmst erfolgreich am Giveaway teil! Viel Glück!', flags: MessageFlags.Ephemeral });
     }
 
@@ -346,6 +357,7 @@ client.on('interactionCreate', async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
 
   const { commandName } = interaction;
+  await trackCommandUsed(interaction.user.id);
 
   try {
     // /gameslist
@@ -722,12 +734,12 @@ client.on('interactionCreate', async (interaction) => {
 
       if (hasRole) {
         await interaction.reply({
-          content: 'Hier geht es zum Dashboard: https://my.thegridcom.org/dashboard/',
+          content: 'Hier geht es zum Management-Dashboard: https://my.thegridcom.org/management',
           flags: MessageFlags.Ephemeral
         });
       } else {
         await interaction.reply({
-          content: 'nanana nur für echte frösche erlaubt.',
+          content: 'Dein User-Dashboard findest du unter: https://my.thegridcom.org/dashboard',
           flags: MessageFlags.Ephemeral
         });
       }
@@ -753,6 +765,7 @@ client.on('interactionCreate', async (interaction) => {
 
       try {
         await db.redeemCodeForUser(interaction.user.id, codeInput, codeData.xp);
+        await trackCodeRedeem(interaction.user.id, codeData.xp);
         await interaction.reply({ content: `✅ Code erfolgreich eingelöst! Du hast **${codeData.xp} XP** erhalten!`, flags: MessageFlags.Ephemeral });
       } catch (err) {
         console.error('Fehler beim Einlösen des Codes:', err);
@@ -772,6 +785,7 @@ client.on('interactionCreate', async (interaction) => {
         
         await checkLevelUp(client, interaction.guild, interaction.member, user);
         await db.updateUser(interaction.user.id, user);
+        await trackWeeklyClaim(interaction.user.id, 100);
 
         const embed = new EmbedBuilder()
           .setTitle('🎁 Wöchentlicher Bonus')

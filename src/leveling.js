@@ -1,5 +1,6 @@
 import { db } from './database/database.js';
 import { EmbedBuilder } from 'discord.js';
+import { trackChatMessage, trackChatXP, trackVoiceMinute } from './wrapped.js';
 
 const COOLDOWN_MS = 60 * 1000; // 1 minute cooldown for messages
 const VOICE_INTERVAL_MS = 60 * 1000; // 1 minute interval for voice check
@@ -36,13 +37,17 @@ export function setupLeveling(client) {
     try {
       const allUsers = await db.getAllUsers();
       
-      // Handle Voice XP
+      // Handle Voice XP & Wrapped Voice Minutes
       client.guilds.cache.forEach(guild => {
-        guild.channels.cache.filter(c => c.isVoiceBased()).forEach(async channel => {
+        guild.channels.cache.filter(c => c.isVoiceBased() && c.id !== guild.afkChannelId).forEach(async channel => {
           // Count non-bot members
           const members = channel.members.filter(m => !m.user.bot);
-          if (members.size >= 2) {
-            for (const [memberId, member] of members) {
+          if (members.size === 0) return;
+
+          for (const [memberId, member] of members) {
+            let xpAddedThisMinute = 0;
+
+            if (members.size >= 2) {
               let user = await db.getUser(memberId);
               
               // Daily reset check
@@ -66,9 +71,12 @@ export function setupLeveling(client) {
                   user.lastMessageTimestamp = now; // update activity
                   await checkLevelUp(client, guild, member, user);
                   await db.updateUser(memberId, user);
+                  xpAddedThisMinute = xpToAdd;
                 }
               }
             }
+
+            await trackVoiceMinute(memberId, xpAddedThisMinute);
           }
         });
       });
@@ -87,12 +95,14 @@ export async function handleMessageXP(message) {
   let user = await db.getUser(userId);
 
   const now = Date.now();
+  let messageHasBonus = Boolean(user.hasBonus);
   if (now - user.lastMessageTimestamp > COOLDOWN_MS) {
     let xpToAdd = Math.floor(Math.random() * 6) + 5; // 5 to 10 XP
     
     // Prüfe auf 'grid' Server-Tag via REST API für 50% mehr XP
     const hasTag = await checkGridBoost(message.client, userId);
     user.hasBonus = hasTag ? 1 : 0;
+    messageHasBonus = hasTag;
     
     if (hasTag) {
       xpToAdd = Math.floor(xpToAdd * 1.5);
@@ -103,7 +113,9 @@ export async function handleMessageXP(message) {
     
     await checkLevelUp(message.client, message.guild, message.member, user);
     await db.updateUser(userId, user);
+    await trackChatXP(userId, xpToAdd);
   }
+  await trackChatMessage(userId, messageHasBonus);
 }
 
 export async function checkLevelUp(client, guild, member, user) {

@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - the grid.</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-color: #0b0f17;
+            --surface-color: #131a26;
+            --surface-hover: #182130;
+            --surface-subtle: rgba(255, 255, 255, 0.03);
+            --accent-color: #f97316;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --success: #22c55e;
+            --danger: #ef4444;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            background-image: radial-gradient(circle at 50% 0%, rgba(249, 115, 22, 0.06), transparent 45%);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            line-height: 1.5;
+        }
+
+        .navbar {
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(11, 15, 23, 0.85);
+            backdrop-filter: blur(12px);
+            position: sticky;
+            top: 0;
+            z-index: 40;
+        }
+        .nav-inner {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 12px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+            color: var(--text-main);
+            font-weight: 800;
+            font-size: 17px;
+        }
+        .brand img { width: 28px; height: 28px; border-radius: 7px; object-fit: contain; }
+        .brand span { color: var(--accent-color); }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .nav-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 7px 12px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-muted);
+            transition: all 0.15s ease;
+        }
+        .nav-link:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.06); }
+        .nav-link.active { color: var(--text-main); background: rgba(255, 255, 255, 0.09); }
+        .nav-link i { font-size: 13px; opacity: 0.85; }
+
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-admin {
+            padding: 7px 13px;
+            border-radius: 8px;
+            background: var(--accent-color);
+            color: #fff;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            transition: background 0.15s ease;
+        }
+        .btn-admin:hover { background: #ea580c; }
+        .btn-logout {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            transition: all 0.15s ease;
+        }
+        .btn-logout:hover { color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.08); }
+
+        .container {
+            width: 100%;
+            max-width: 960px;
+            margin: 28px auto;
+            padding: 0 20px;
+            flex: 1;
+        }
+
+        .alert {
+            padding: 11px 15px;
+            border-radius: 10px;
+            margin-bottom: 18px;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+        }
+        .alert-error { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; }
+        .alert-success { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.3); color: #86efac; }
+
+        .profile-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 22px;
+        }
+        .profile-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        .avatar {
+            width: 62px;
+            height: 62px;
+            border-radius: 50%;
+            border: 2px solid rgba(249, 115, 22, 0.65);
+            object-fit: cover;
+        }
+        .profile-title {
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+        }
+        .profile-handle {
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+        .profile-chips {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 11px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+        }
+        .chip-green { color: #86efac; border-color: rgba(34, 197, 94, 0.3); background: rgba(34, 197, 94, 0.08); }
+        .chip-orange { color: #fdba74; border-color: rgba(249, 115, 22, 0.35); background: rgba(249, 115, 22, 0.1); }
+
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+            margin-bottom: 16px;
+        }
+        @media (max-width: 720px) {
+            .stats-row { grid-template-columns: 1fr; }
+        }
+
+        .stat-card {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 18px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .stat-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 11px;
+            background: rgba(249, 115, 22, 0.12);
+            color: var(--accent-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            flex-shrink: 0;
+        }
+        .stat-icon-green { background: rgba(34, 197, 94, 0.12); color: var(--success); }
+        .stat-icon-blue { background: rgba(56, 189, 248, 0.12); color: #38bdf8; }
+        .stat-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .stat-value {
+            font-size: 20px;
+            font-weight: 700;
+            margin: 2px 0;
+        }
+        .stat-sub {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .section-card {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+        .section-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+        .section-title {
+            font-size: 14px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .section-title i { color: var(--accent-color); }
+        .xp-pill {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(249, 115, 22, 0.14);
+            color: #fdba74;
+        }
+        .progress-track {
+            width: 100%;
+            height: 10px;
+            background: rgba(255, 255, 255, 0.06);
+            border-radius: 999px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #f97316, #fb923c);
+            border-radius: 999px;
+        }
+        .meta-split {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+            gap: 8px;
+        }
+        .meta-split span {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .alerts-row {
+            margin-top: 16px;
+            padding-top: 14px;
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            padding: 4px 10px;
+            border-radius: 7px;
+            background: var(--surface-subtle);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+        }
+        .tag i { color: var(--accent-color); font-size: 11px; }
+
+        .wrapped-row {
+            background: var(--surface-color);
+            border: 1px solid rgba(249, 115, 22, 0.35);
+            border-radius: 14px;
+            padding: 18px 20px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .wrapped-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .btn-primary {
+            padding: 8px 15px;
+            border-radius: 8px;
+            background: var(--accent-color);
+            color: #fff;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .btn-primary:hover { background: #ea580c; }
+
+        details.privacy-box {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 16px 20px;
+        }
+        details.privacy-box summary {
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-muted);
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        details.privacy-box summary:hover { color: var(--text-main); }
+        details.privacy-box[open] summary {
+            color: var(--text-main);
+            margin-bottom: 14px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        details.privacy-box summary .chev { transition: transform 0.2s ease; }
+        details.privacy-box[open] summary .chev { transform: rotate(180deg); }
+
+        .data-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+        .data-item {
+            padding: 8px 11px;
+            border-radius: 8px;
+            background: var(--surface-subtle);
+            border: 1px solid var(--border-color);
+            font-size: 12px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+        .data-item span { display: inline-flex; align-items: center; gap: 6px; }
+        .data-item strong { color: var(--text-main); }
+        .delete-form {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .form-input {
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 13px;
+            min-width: 190px;
+        }
+        .form-input:focus { outline: none; border-color: var(--danger); }
+        .btn-danger {
+            background: rgba(239, 68, 68, 0.14);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            color: #fca5a5;
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-danger:hover { background: var(--danger); color: #fff; }
+
+        footer {
+            padding: 18px 20px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 12px;
+            border-top: 1px solid var(--border-color);
+        }
+        footer a { color: var(--text-muted); text-decoration: none; margin: 0 10px; }
+        footer a:hover { color: var(--text-main); }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-inner">
+            <a href="/dashboard" class="brand">
+                <img src="/public/logo.png" alt="the grid.">
+                <span>the <span>grid.</span></span>
+            </a>
+
+            <div class="nav-links">
+                <a href="/dashboard" class="nav-link active"><i class="fa-solid fa-house"></i> Übersicht</a>
+                <% if (wrappedEnabled) { %>
+                    <a href="/wrapped" class="nav-link"><i class="fa-solid fa-wand-magic-sparkles"></i> Wrapped</a>
+                <% } %>
+                <a href="/leaderboard" class="nav-link"><i class="fa-solid fa-trophy"></i> Leaderboard</a>
+                <a href="/server" class="nav-link"><i class="fa-solid fa-server"></i> Gameserver</a>
+            </div>
+
+            <div class="nav-actions">
+                <% if (canAccessAdmin) { %>
+                    <a href="/management" class="btn-admin"><i class="fa-solid fa-sliders"></i> Management</a>
+                <% } %>
+                <a href="/logout" class="btn-logout" title="Abmelden" aria-label="Abmelden"><i class="fa-solid fa-right-from-bracket"></i></a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container">
+        <% if (error) { %>
+            <div class="alert alert-error"><i class="fa-solid fa-circle-exclamation"></i> <%= error %></div>
+        <% } %>
+        <% if (success) { %>
+            <div class="alert alert-success"><i class="fa-solid fa-circle-check"></i> <%= success %></div>
+        <% } %>
+
+        <header class="profile-header">
+            <div class="profile-left">
+                <img
+                    src="<%= user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=256` : 'https://cdn.discordapp.com/embed/avatars/0.png' %>"
+                    alt="Avatar"
+                    class="avatar"
+                >
+                <div>
+                    <div class="profile-title"><%= user.global_name || user.username %></div>
+                    <div class="profile-handle">@<%= user.username %></div>
+                </div>
+            </div>
+
+            <div class="profile-chips">
+                <span class="chip <%= inGuild ? 'chip-green' : '' %>">
+                    <i class="fa-brands fa-discord"></i>
+                    <%= inGuild ? 'Mitglied' : 'Nicht auf Server' %>
+                </span>
+                <span class="chip <%= hasBonus ? 'chip-orange' : '' %>">
+                    <i class="fa-solid fa-bolt"></i>
+                    <%= hasBonus ? 'Tag-Bonus aktiv' : 'Kein Tag-Bonus' %>
+                </span>
+            </div>
+        </header>
+
+        <div class="stats-row">
+            <div class="stat-card">
+                <div class="stat-icon stat-icon-blue"><i class="fa-regular fa-calendar"></i></div>
+                <div>
+                    <div class="stat-label">Beitritt</div>
+                    <div class="stat-value"><%= joinedFormatted ? joinedFormatted : '—' %></div>
+                    <div class="stat-sub"><%= memberSinceDays !== null ? `${memberSinceDays} Tage` : 'Kein Beitritt' %></div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fa-solid fa-layer-group"></i></div>
+                <div>
+                    <div class="stat-label">Grid Level</div>
+                    <div class="stat-value">Level <%= level %></div>
+                    <div class="stat-sub">
+                        <%= xp.toLocaleString('de-DE') %> XP<%= rank ? ` · #${rank}` : '' %>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon stat-icon-green"><i class="fa-solid fa-gift"></i></div>
+                <div>
+                    <div class="stat-label">Weekly</div>
+                    <div class="stat-value" style="color: <%= weeklyClaimable ? '#86efac' : 'var(--text-main)' %>;">
+                        <%= weeklyClaimable ? 'Bereit' : 'Abgeholt' %>
+                    </div>
+                    <div class="stat-sub">
+                        <%= weeklyClaimable ? '/weekly im Discord' : weeklyNextText.replace('Wieder verfügbar in ', '') %>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <section class="section-card">
+            <div class="section-head">
+                <span class="section-title"><i class="fa-solid fa-chart-simple"></i> Level-Fortschritt</span>
+                <span class="xp-pill">
+                    <%= nextXp === 'MAX' ? 'MAX' : `Noch ${xpRemaining.toLocaleString('de-DE')} XP` %>
+                </span>
+            </div>
+            <div class="progress-track">
+                <div class="progress-fill" style="width: <%= progressPercent %>%;"></div>
+            </div>
+            <div class="meta-split">
+                <span><i class="fa-solid fa-percent"></i> <%= progressPercent %>%</span>
+                <span><i class="fa-regular fa-clock"></i> <%= lastMessageTimestamp ? new Date(lastMessageTimestamp).toLocaleDateString('de-DE') : '—' %></span>
+            </div>
+
+            <% if (alerts && alerts.length > 0) { %>
+                <div class="alerts-row">
+                    <span style="font-size: 12px; color: var(--text-muted); display: inline-flex; align-items: center; gap: 5px;">
+                        <i class="fa-solid fa-bell"></i> Alerts:
+                    </span>
+                    <% alerts.forEach(a => { %>
+                        <span class="tag"><i class="fa-solid fa-gamepad"></i> <%= a.gameName %></span>
+                    <% }) %>
+                </div>
+            <% } %>
+        </section>
+
+        <% if (wrappedEnabled && wrapped) { %>
+            <section class="wrapped-row">
+                <div class="wrapped-left">
+                    <div class="stat-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+                    <div>
+                        <div style="font-size: 15px; font-weight: 700;">the grid. Wrapped <%= wrapped.year %></div>
+                        <div style="font-size: 12px; color: var(--text-muted);">Dein Jahresrückblick ist verfügbar</div>
+                    </div>
+                </div>
+                <a href="/wrapped" class="btn-primary">Öffnen <i class="fa-solid fa-arrow-right"></i></a>
+            </section>
+        <% } %>
+
+        <details class="privacy-box">
+            <summary>
+                <span><i class="fa-solid fa-shield-halved" style="margin-right: 8px; color: var(--accent-color);"></i> Gespeicherte Daten &amp; Löschung</span>
+                <i class="fa-solid fa-chevron-down chev"></i>
+            </summary>
+
+            <div class="data-grid">
+                <div class="data-item"><span><i class="fa-solid fa-star"></i> XP &amp; Level</span><strong><%= dataSummary.hasUserRecord ? `${dataSummary.xp} XP` : '0' %></strong></div>
+                <div class="data-item"><span><i class="fa-solid fa-wand-magic-sparkles"></i> Wrapped</span><strong><%= dataSummary.wrappedYears %></strong></div>
+                <div class="data-item"><span><i class="fa-solid fa-key"></i> Codes</span><strong><%= dataSummary.redeemCodes %></strong></div>
+                <div class="data-item"><span><i class="fa-solid fa-gift"></i> Giveaways</span><strong><%= dataSummary.giveawayEntries %></strong></div>
+                <div class="data-item"><span><i class="fa-solid fa-bell"></i> Alerts</span><strong><%= dataSummary.lobbyAlerts %></strong></div>
+                <div class="data-item"><span><i class="fa-solid fa-ticket"></i> Sonstiges</span><strong><%= dataSummary.tickets + dataSummary.lfgThreads + dataSummary.lobbyCodes + dataSummary.gameSuggestions %></strong></div>
+            </div>
+
+            <form action="/dashboard/delete-data" method="POST" class="delete-form" onsubmit="return confirm('Alle gespeicherten Daten unwiderruflich löschen?');">
+                <input type="text" name="confirm" class="form-input" placeholder="LÖSCHEN eingeben" required autocomplete="off">
+                <button type="submit" class="btn-danger"><i class="fa-solid fa-trash"></i> Alle Daten löschen</button>
+            </form>
+        </details>
+    </main>
+
+    <footer>
+        <a href="/impressum">Impressum</a>
+        <a href="/datenschutz">Datenschutz</a>
+        <a href="/tos">Nutzungsbedingungen</a>
+    </footer>
+</body>
+</html>

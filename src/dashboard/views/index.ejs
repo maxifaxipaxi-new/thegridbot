@@ -3,39 +3,29 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The Grid Bot - Login</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <title>the grid. - Login</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         :root {
-            --bg-color: #0f172a;
-            --accent-color: #f97316; /* Orange to match the bot's embed color */
-            --glass-bg: rgba(255, 255, 255, 0.05);
-            --glass-border: rgba(255, 255, 255, 0.1);
+            --bg-color: #0b0f17;
+            --surface-color: #131a26;
+            --accent-color: #f97316;
+            --border-color: rgba(255, 255, 255, 0.08);
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
         }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             font-family: 'Inter', sans-serif;
             background-color: var(--bg-color);
-            background-image: 
-                radial-gradient(circle at 15% 50%, rgba(249, 115, 22, 0.15), transparent 25%),
-                radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.1), transparent 25%);
             color: var(--text-main);
             min-height: 100vh;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            overflow: hidden;
         }
-
         .container {
             flex: 1;
             display: flex;
@@ -44,181 +34,142 @@
             width: 100%;
             padding: 20px;
         }
-
         .login-card {
-            background: var(--glass-bg);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid var(--glass-border);
-            border-radius: 24px;
-            padding: 40px;
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 36px 32px;
             width: 100%;
-            max-width: 420px;
+            max-width: 360px;
             text-align: center;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
-            animation: fadeIn 0.8s ease-out;
         }
-
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(20px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
         .logo {
-            width: 80px;
-            height: 80px;
-            background: linear-gradient(135deg, var(--accent-color), #fb923c);
-            border-radius: 20px;
+            width: 56px;
+            height: 56px;
+            border-radius: 12px;
+            object-fit: contain;
+            margin: 0 auto 16px;
+            display: block;
+        }
+        h1 {
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: -0.4px;
+            margin-bottom: 24px;
+        }
+        h1 span { color: var(--accent-color); }
+        .alert-box {
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            margin-bottom: 18px;
+            text-align: left;
+            line-height: 1.45;
+        }
+        .alert-box-success {
+            background: rgba(34, 197, 94, 0.12);
+            border: 1px solid rgba(34, 197, 94, 0.3);
+            color: #86efac;
+        }
+        .alert-box-error {
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: #fca5a5;
+        }
+        .btn-discord {
             display: flex;
             align-items: center;
             justify-content: center;
-            margin: 0 auto 24px;
-            font-size: 32px;
-            box-shadow: 0 10px 20px rgba(249, 115, 22, 0.3);
-        }
-
-        h1 {
-            font-size: 28px;
-            font-weight: 800;
-            margin-bottom: 8px;
-            letter-spacing: -0.5px;
-        }
-
-        p {
-            color: var(--text-muted);
-            font-size: 15px;
-            margin-bottom: 32px;
-            line-height: 1.5;
-        }
-
-        .btn-discord {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
+            gap: 10px;
             background-color: #5865F2;
-            color: white;
+            color: #ffffff;
             text-decoration: none;
-            padding: 14px 24px;
-            border-radius: 12px;
+            padding: 13px 20px;
+            border-radius: 10px;
             font-weight: 600;
-            font-size: 16px;
-            transition: all 0.3s ease;
+            font-size: 15px;
+            transition: background-color 0.2s ease;
             width: 100%;
-            border: none;
-            cursor: pointer;
         }
-
         .btn-discord:hover {
             background-color: #4752C4;
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(88, 101, 242, 0.3);
         }
-
-        .btn-leaderboard {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
-            background-color: var(--accent-color);
-            color: white;
-            text-decoration: none;
-            padding: 14px 24px;
-            border-radius: 12px;
-            font-weight: 600;
-            font-size: 16px;
-            transition: all 0.3s ease;
-            width: 100%;
-            border: none;
-            cursor: pointer;
+        .icon-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
             margin-top: 12px;
         }
-
-        .btn-leaderboard:hover {
-            background-color: #fb923c;
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(249, 115, 22, 0.3);
-        }
-
-        .btn-gameserver {
-            display: inline-flex;
+        .btn-icon {
+            display: flex;
             align-items: center;
             justify-content: center;
-            gap: 12px;
-            background-color: rgba(255, 255, 255, 0.08);
-            border: 1px solid var(--glass-border);
-            color: white;
+            height: 44px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
             text-decoration: none;
-            padding: 14px 24px;
-            border-radius: 12px;
-            font-weight: 600;
-            font-size: 16px;
-            transition: all 0.3s ease;
-            width: 100%;
-            cursor: pointer;
-            margin-top: 10px;
+            font-size: 17px;
+            transition: all 0.2s ease;
         }
-
-        .btn-gameserver:hover {
-            background-color: rgba(255, 255, 255, 0.15);
-            border-color: rgba(249, 115, 22, 0.5);
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
-            color: #f8fafc;
+        .btn-icon:hover {
+            background: rgba(255, 255, 255, 0.09);
+            color: var(--text-main);
+            border-color: rgba(249, 115, 22, 0.4);
         }
-
-        .discord-icon {
-            width: 24px;
-            height: 24px;
-            fill: currentColor;
-        }
-
         footer {
-            padding: 20px;
+            padding: 18px 20px;
             text-align: center;
             color: var(--text-muted);
-            font-size: 13px;
+            font-size: 12px;
             width: 100%;
-            background: rgba(0, 0, 0, 0.2);
-            border-top: 1px solid var(--glass-border);
+            border-top: 1px solid var(--border-color);
         }
-
-        .made-by {
-            font-weight: 600;
-            color: var(--accent-color);
+        footer a {
+            color: var(--text-muted);
+            text-decoration: none;
+            margin: 0 8px;
         }
+        footer a:hover { color: var(--text-main); }
     </style>
 </head>
 <body>
     <div class="container">
         <div class="login-card">
-            <div class="logo">🫵</div>
-            <h1>the grid. Dashboard</h1>
-            <p>Willkommen im Management-Panel deines Bots. Bitte logge dich ein, um fortzufahren.</p>
-            
+            <img src="/public/logo.png" alt="the grid." class="logo">
+            <h1>the <span>grid.</span></h1>
+
+            <% if (locals.deleted) { %>
+                <div class="alert-box alert-box-success">
+                    Alle deine gespeicherten Daten wurden vollständig gelöscht.
+                </div>
+            <% } %>
+            <% if (locals.error) { %>
+                <div class="alert-box alert-box-error">
+                    Login fehlgeschlagen. Bitte versuche es erneut.
+                </div>
+            <% } %>
+
             <a href="/auth/discord" class="btn-discord">
-                <svg class="discord-icon" viewBox="0 0 127.14 96.36">
-                    <path d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.7,77.7,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.31,60,73.31,53s5-12.74,11.43-12.74S96.2,46,96.09,53,91.08,65.69,84.69,65.69Z"/>
-                </svg>
+                <i class="fa-brands fa-discord" style="font-size: 18px;"></i>
                 Login mit Discord
             </a>
-            
-            <a href="/leaderboard" class="btn-leaderboard">
-                🏆 Öffentliches Leaderboard
-            </a>
 
-            <a href="/server" class="btn-gameserver">
-                🎮 Community Gameserver
-            </a>
+            <div class="icon-row">
+                <a href="/server" class="btn-icon" title="Community Gameserver" aria-label="Community Gameserver">
+                    <i class="fa-solid fa-server"></i>
+                </a>
+                <a href="/leaderboard" class="btn-icon" title="XP Leaderboard" aria-label="XP Leaderboard">
+                    <i class="fa-solid fa-trophy"></i>
+                </a>
+            </div>
         </div>
     </div>
 
     <footer>
-        <div style="margin-bottom: 8px;">made by <span class="made-by">MaxiFaxiPaxi</span></div>
-        <div style="display: flex; gap: 16px; justify-content: center; font-size: 11px;">
-            <a href="/impressum" style="color: var(--text-muted); text-decoration: none; transition: color 0.2s;" onmouseover="this.style.color='#f97316'" onmouseout="this.style.color='var(--text-muted)'">Impressum</a>
-            <a href="/datenschutz" style="color: var(--text-muted); text-decoration: none; transition: color 0.2s;" onmouseover="this.style.color='#f97316'" onmouseout="this.style.color='var(--text-muted)'">Datenschutz</a>
-        </div>
+        <a href="/impressum">Impressum</a>
+        <a href="/datenschutz">Datenschutz</a>
     </footer>
 </body>
 </html>

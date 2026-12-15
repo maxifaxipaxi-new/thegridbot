@@ -1,13 +1,21 @@
 <nav class="sidebar">
     <div class="sidebar-header">
         <img src="/public/logo.png" alt="Logo">
-        <a href="/dashboard" class="sidebar-brand">the <span>grid.</span></a>
+        <a href="/management" class="sidebar-brand">the <span>grid.</span></a>
     </div>
 
     <div class="sidebar-nav">
-        <a href="/dashboard" class="nav-item <%= locals.currentPath === '/dashboard' ? 'active' : '' %>">
+        <a href="/dashboard" class="nav-item" style="margin-bottom: 8px;">
+            <i class="fa-solid fa-user"></i>
+            <span>Mein Dashboard</span>
+        </a>
+        <a href="/management" class="nav-item <%= locals.currentPath === '/management' ? 'active' : '' %>">
             <i class="fa-solid fa-house"></i>
             <span>Übersicht</span>
+        </a>
+        <a href="/management/status" class="nav-item <%= locals.currentPath === '/management/status' ? 'active' : '' %>">
+            <i class="fa-solid fa-signal"></i>
+            <span>Live-Status-Board</span>
         </a>
         <a href="/dashboard/announcements" class="nav-item <%= locals.currentPath === '/dashboard/announcements' ? 'active' : '' %>">
             <i class="fa-solid fa-bullhorn"></i>
