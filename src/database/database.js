@@ -1471,9 +1471,16 @@ class Database {
     );
   }
 
+  normalizeGameName(gameName) {
+    if (!gameName) return '';
+    return String(gameName)
+      .replace(/\s+with\s+medal(?:\.tv)?$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   async recordWrappedGamePlay(userId, gameName, { playMinutes = 0, sessions = 0 } = {}, timestamp = Date.now()) {
-    if (!gameName) return;
-    const cleanName = gameName.trim();
+    const cleanName = this.normalizeGameName(gameName);
     if (!cleanName || (playMinutes === 0 && sessions === 0)) return;
     const { year, month, hour } = this._getBerlinDateParts(timestamp);
     const db = await this.dbPromise;

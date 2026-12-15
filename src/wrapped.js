@@ -141,7 +141,7 @@ function extractPlayingGames(presence) {
   if (!presence || !presence.activities) return games;
   for (const act of presence.activities) {
     if (act.type === ActivityType.Playing && act.name) {
-      const clean = act.name.trim();
+      const clean = db.normalizeGameName(act.name);
       if (clean) games.add(clean);
     }
   }
