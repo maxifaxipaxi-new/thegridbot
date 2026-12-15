@@ -13,12 +13,22 @@ export function setupDynamicVCs(client) {
         const categoryId = newState.channel.parentId;
         const member = newState.member;
 
+        const cos = await db.getUserCosmetics(member.id);
+        const hasVcBoost = (cos.vcBoostExpiresAt || 0) > Date.now();
+        const customName = hasVcBoost && cos.vcPresetTemplate
+          ? `🎧│ ${cos.vcPresetTemplate.replace(/\{user\}/gi, member.user.username)}`.slice(0, 90)
+          : `📞│ Quatschen - ${member.user.username}`;
+
         // Create the new channel in the same category
-        const newChannel = await guild.channels.create({
-          name: `📞│ Quatschen - ${member.user.username}`,
+        const createOpts = {
+          name: customName,
           type: ChannelType.GuildVoice,
           parent: categoryId,
-        });
+        };
+        if (hasVcBoost) {
+          createOpts.bitrate = Math.min(96000, guild.maximumBitrate || 96000);
+        }
+        const newChannel = await guild.channels.create(createOpts);
 
         // Save channel and owner in DB
         await db.addDynamicChannel(newChannel.id, member.id);

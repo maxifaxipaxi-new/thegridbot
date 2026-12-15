@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frogi Store - the grid.</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-color: #0b0f17;
+            --surface-color: #131a26;
+            --surface-subtle: rgba(255, 255, 255, 0.03);
+            --accent-color: <%= locals.userAccent || '#f97316' %>;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --success: #22c55e;
+            --danger: #ef4444;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .navbar {
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(11, 15, 23, 0.92);
+            backdrop-filter: blur(10px);
+            position: sticky;
+            top: 0;
+            z-index: 40;
+        }
+        .nav-inner {
+            max-width: 1040px;
+            margin: 0 auto;
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+            color: var(--text-main);
+            font-weight: 800;
+            font-size: 18px;
+        }
+        .brand img { width: 28px; height: 28px; border-radius: 7px; }
+        .brand span span { color: var(--accent-color); }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .nav-link {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 500;
+            padding: 7px 12px;
+            border-radius: 8px;
+            transition: background 0.15s ease, color 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .nav-link:hover { color: var(--text-main); background: var(--surface-subtle); }
+
+        .nav-actions { display: flex; align-items: center; gap: 8px; }
+        .btn-admin {
+            padding: 7px 13px;
+            border-radius: 8px;
+            background: var(--accent-color);
+            color: #ffffff;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-logout {
+            padding: 7px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 13px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-logout:hover { color: var(--text-main); background: var(--surface-subtle); }
+
+        .container {
+            max-width: 1040px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 28px 20px 56px;
+            flex: 1;
+        }
+
+        .alert {
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-size: 13px;
+            margin-bottom: 18px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .alert-error { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; }
+        .alert-success { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.3); color: #86efac; }
+
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 22px;
+            padding-bottom: 18px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .page-title {
+            font-size: 22px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .page-title i { color: var(--accent-color); }
+        .balance-pill {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 9px 15px;
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            font-size: 14px;
+            font-weight: 700;
+        }
+        .balance-pill i { color: #22c55e; }
+
+        .section-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 26px 0 12px;
+            flex-wrap: wrap;
+        }
+        .section-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .rotation-timer {
+            font-size: 12px;
+            color: var(--text-muted);
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            padding: 4px 10px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 12px;
+        }
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 12px;
+            margin-top: 12px;
+        }
+
+        .store-card {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 14px;
+        }
+        .store-card.active-perk { border-color: rgba(34, 197, 94, 0.35); }
+        .card-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .item-name {
+            font-size: 15px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .item-desc {
+            font-size: 12.5px;
+            color: var(--text-muted);
+            line-height: 1.5;
+            margin-top: 5px;
+        }
+        .price-tag {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #86efac;
+            background: rgba(34, 197, 94, 0.12);
+            border: 1px solid rgba(34, 197, 94, 0.3);
+            padding: 4px 9px;
+            border-radius: 999px;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .form-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .color-picker {
+            width: 40px;
+            height: 36px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background: var(--bg-color);
+            cursor: pointer;
+            padding: 2px;
+        }
+        .select-input, .text-input {
+            flex: 1;
+            min-width: 150px;
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 8px 10px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 12.5px;
+        }
+        .text-input:focus { outline: none; border-color: var(--accent-color); }
+
+        .btn-buy {
+            padding: 8px 14px;
+            border-radius: 8px;
+            border: none;
+            background: var(--accent-color);
+            color: #fff;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-buy:hover { filter: brightness(1.08); }
+        .btn-buy:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn-subtle {
+            padding: 7px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-color);
+            color: var(--text-main);
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-subtle:hover { border-color: var(--accent-color); }
+        .btn-subtle.equipped {
+            border-color: var(--accent-color);
+            color: var(--accent-color);
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .swatch {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 1px solid rgba(255,255,255,0.25);
+            display: inline-block;
+            flex-shrink: 0;
+        }
+
+        .inventory-panel {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .inv-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .inv-group:last-child { padding-bottom: 0; border-bottom: none; }
+        .inv-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+        .inv-items {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .boost-pill {
+            padding: 7px 12px;
+            border-radius: 9px;
+            background: var(--bg-color);
+            border: 1px solid rgba(34, 197, 94, 0.35);
+            font-size: 12.5px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .boost-pill i { color: #22c55e; }
+        .boost-meta { color: var(--text-muted); font-size: 11.5px; }
+
+        footer {
+            padding: 18px 20px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 12px;
+            border-top: 1px solid var(--border-color);
+        }
+        footer a { color: var(--text-muted); text-decoration: none; margin: 0 10px; }
+        footer a:hover { color: var(--text-main); }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-inner">
+            <a href="/dashboard" class="brand">
+                <img src="/public/logo.png" alt="the grid.">
+                <span>the <span>grid.</span></span>
+            </a>
+
+            <div class="nav-links">
+                <a href="/dashboard" class="nav-link"><i class="fa-solid fa-house"></i> Übersicht</a>
+                <% if (wrappedEnabled) { %>
+                    <a href="/recap" class="nav-link"><i class="fa-solid fa-wand-magic-sparkles"></i> Recap</a>
+                <% } %>
+                <a href="/leaderboard" class="nav-link"><i class="fa-solid fa-trophy"></i> Leaderboard</a>
+                <a href="/server" class="nav-link"><i class="fa-solid fa-server"></i> Gameserver</a>
+            </div>
+
+            <div class="nav-actions">
+                <% if (canAccessAdmin) { %>
+                    <a href="/management" class="btn-admin"><i class="fa-solid fa-sliders"></i> Management</a>
+                <% } %>
+                <a href="/logout" class="btn-logout" title="Abmelden" aria-label="Abmelden"><i class="fa-solid fa-right-from-bracket"></i></a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container">
+        <% if (error) { %>
+            <div class="alert alert-error"><i class="fa-solid fa-circle-exclamation"></i> <%= error %></div>
+        <% } %>
+        <% if (success) { %>
+            <div class="alert alert-success"><i class="fa-solid fa-circle-check"></i> <%= success %></div>
+        <% } %>
+
+        <div class="top-bar">
+            <div class="page-title"><i class="fa-solid fa-bag-shopping"></i> Frogi Store</div>
+            <div class="balance-pill">
+                <i class="fa-solid fa-frog"></i>
+                <span><%= (frogis || 0).toLocaleString('de-DE') %> Frogis</span>
+            </div>
+        </div>
+
+        <!-- Inventar & Aktive Boosts -->
+        <div class="section-head" style="margin-top: 0;">
+            <span class="section-title"><i class="fa-solid fa-box-open"></i> Dein Inventar &amp; Aktive Boosts</span>
+            <form action="/store/equip" method="POST">
+                <input type="hidden" name="type" value="resetAll">
+                <button type="submit" class="btn-subtle" title="Alle visuellen Anpassungen zurücksetzen">
+                    <i class="fa-solid fa-rotate-left"></i> Alles auf Standard
+                </button>
+            </form>
+        </div>
+
+        <%
+            const nowTs = Date.now();
+            const fmtDate = (ts) => new Date(ts).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+            const hasXpBoost = cosmetics.xpBoostExpiresAt > nowTs;
+            const hasColorRole = cosmetics.colorRoleExpiresAt > nowTs;
+            const hasHighlight = cosmetics.leaderboardHighlightExpiresAt > nowTs;
+            const hasStreamHl = cosmetics.streamHighlightExpiresAt > nowTs;
+            const hasVcBoost = cosmetics.vcBoostExpiresAt > nowTs;
+            const ownedTitles = allTitles.filter(t => cosmetics.unlocks.includes(t.id));
+            const ownedAccents = allAccents.filter(a => cosmetics.unlocks.includes(a.id));
+            const ownedCards = allCardThemes.filter(c => cosmetics.unlocks.includes(c.id));
+            const hasStatusQuote = cosmetics.unlocks.includes('status_quote_unlock');
+        %>
+
+        <div class="inventory-panel">
+            <div class="inv-group">
+                <span class="inv-label">Aktive Boosts &amp; Perks</span>
+                <div class="inv-items">
+                    <% if (!hasXpBoost && !hasColorRole && !hasHighlight && !hasStreamHl && !hasVcBoost && cosmetics.soundboardSlots <= 0) { %>
+                        <span style="font-size: 12.5px; color: var(--text-muted);">Aktuell keine aktiven Zeit-Boosts.</span>
+                    <% } %>
+
+                    <% if (hasXpBoost) { %>
+                        <span class="boost-pill"><i class="fa-solid fa-angles-up"></i> 2x XP-Boost <span class="boost-meta">bis <%= fmtDate(cosmetics.xpBoostExpiresAt) %></span></span>
+                    <% } %>
+                    <% if (hasColorRole) { %>
+                        <span class="boost-pill"><span class="swatch" style="background: <%= cosmetics.colorRoleHex %>;"></span> Farbrolle <span class="boost-meta">bis <%= fmtDate(cosmetics.colorRoleExpiresAt) %></span></span>
+                    <% } %>
+                    <% if (hasHighlight) { %>
+                        <form action="/store/equip" method="POST" style="display:inline;">
+                            <input type="hidden" name="type" value="leaderboardHighlight">
+                            <input type="hidden" name="value" value="<%= cosmetics.leaderboardHighlightEnabled ? '0' : '1' %>">
+                            <button type="submit" class="btn-subtle <%= cosmetics.leaderboardHighlightEnabled ? 'equipped' : '' %>">
+                                <i class="fa-solid fa-crown"></i> Leaderboard-Highlight
+                                <span class="boost-meta">(<%= cosmetics.leaderboardHighlightEnabled ? 'An' : 'Aus' %> · bis <%= fmtDate(cosmetics.leaderboardHighlightExpiresAt) %>)</span>
+                            </button>
+                        </form>
+                    <% } %>
+                    <% if (hasStreamHl) { %>
+                        <span class="boost-pill"><i class="fa-solid fa-tower-broadcast"></i> Stream-Highlight <span class="boost-meta">bis <%= fmtDate(cosmetics.streamHighlightExpiresAt) %></span></span>
+                    <% } %>
+                    <% if (hasVcBoost) { %>
+                        <span class="boost-pill"><i class="fa-solid fa-headphones"></i> VC-Bitrate 96kbps <span class="boost-meta">bis <%= fmtDate(cosmetics.vcBoostExpiresAt) %></span></span>
+                    <% } %>
+                </div>
+            </div>
+
+            <div class="inv-group">
+                <span class="inv-label">Akzentfarbe (gilt für das gesamte Dashboard)</span>
+                <div class="inv-items">
+                    <form action="/store/equip" method="POST" style="display:inline;">
+                        <input type="hidden" name="type" value="accent">
+                        <input type="hidden" name="value" value="">
+                        <button type="submit" class="btn-subtle <%= !cosmetics.activeAccent ? 'equipped' : '' %>">
+                            <span class="swatch" style="background:#f97316;"></span> Standard
+                        </button>
+                    </form>
+                    <% ownedAccents.forEach(a => { %>
+                        <% const active = cosmetics.activeAccent && cosmetics.activeAccent.toLowerCase() === a.hex.toLowerCase(); %>
+                        <form action="/store/equip" method="POST" style="display:inline;">
+                            <input type="hidden" name="type" value="accent">
+                            <input type="hidden" name="value" value="<%= active ? '' : a.hex %>">
+                            <button type="submit" class="btn-subtle <%= active ? 'equipped' : '' %>">
+                                <span class="swatch" style="background:<%= a.hex %>;"></span> <%= a.label %>
+                            </button>
+                        </form>
+                    <% }) %>
+                </div>
+            </div>
+
+            <div class="inv-group">
+                <span class="inv-label">Profil-Titel</span>
+                <div class="inv-items">
+                    <form action="/store/equip" method="POST" style="display:inline;">
+                        <input type="hidden" name="type" value="title">
+                        <input type="hidden" name="value" value="">
+                        <button type="submit" class="btn-subtle <%= !cosmetics.activeTitle ? 'equipped' : '' %>">Kein Titel</button>
+                    </form>
+                    <% ownedTitles.forEach(t => { %>
+                        <% const active = cosmetics.activeTitle === t.id; %>
+                        <form action="/store/equip" method="POST" style="display:inline;">
+                            <input type="hidden" name="type" value="title">
+                            <input type="hidden" name="value" value="<%= active ? '' : t.id %>">
+                            <button type="submit" class="btn-subtle <%= active ? 'equipped' : '' %>">
+                                <%= t.emoji %> <%= t.label %>
+                            </button>
+                        </form>
+                    <% }) %>
+                </div>
+            </div>
+
+            <div class="inv-group">
+                <span class="inv-label">Blackjack-Kartenrücken</span>
+                <div class="inv-items">
+                    <form action="/store/equip" method="POST" style="display:inline;">
+                        <input type="hidden" name="type" value="cardTheme">
+                        <input type="hidden" name="value" value="">
+                        <button type="submit" class="btn-subtle <%= !cosmetics.activeCardTheme ? 'equipped' : '' %>">Standard</button>
+                    </form>
+                    <% ownedCards.forEach(c => { %>
+                        <% const active = cosmetics.activeCardTheme === c.id; %>
+                        <form action="/store/equip" method="POST" style="display:inline;">
+                            <input type="hidden" name="type" value="cardTheme">
+                            <input type="hidden" name="value" value="<%= active ? '' : c.id %>">
+                            <button type="submit" class="btn-subtle <%= active ? 'equipped' : '' %>">
+                                <i class="fa-solid fa-layer-group"></i> <%= c.label %>
+                            </button>
+                        </form>
+                    <% }) %>
+                </div>
+            </div>
+
+            <% if (hasStatusQuote) { %>
+                <div class="inv-group">
+                    <span class="inv-label">Persönliche Status-Quote (max. 80 Zeichen)</span>
+                    <form action="/store/equip" method="POST" class="form-row">
+                        <input type="hidden" name="type" value="statusQuote">
+                        <input type="text" name="value" class="text-input" maxlength="80" value="<%= cosmetics.statusQuote || '' %>" placeholder="Dein Spruch im Profil & /level...">
+                        <button type="submit" class="btn-buy"><i class="fa-solid fa-check"></i></button>
+                    </form>
+                </div>
+            <% } %>
+
+            <% if (hasVcBoost) { %>
+                <div class="inv-group">
+                    <span class="inv-label">Dynamic-VC Namens-Vorlage ({user} = dein Name)</span>
+                    <form action="/store/equip" method="POST" class="form-row">
+                        <input type="hidden" name="type" value="vcPresetTemplate">
+                        <input type="text" name="value" class="text-input" maxlength="40" value="<%= cosmetics.vcPresetTemplate || '' %>" placeholder="z. B. {user}'s Lounge">
+                        <button type="submit" class="btn-buy"><i class="fa-solid fa-check"></i></button>
+                    </form>
+                </div>
+            <% } %>
+
+            <% if (cosmetics.soundboardSlots > 0 || (soundboardRequests && soundboardRequests.length > 0)) { %>
+                <div class="inv-group">
+                    <span class="inv-label">Soundboard-Slot (<%= cosmetics.soundboardSlots %> verfügbar)</span>
+                    <% if (cosmetics.soundboardSlots > 0) { %>
+                        <form action="/store/soundboard" method="POST" class="form-row">
+                            <input type="text" name="soundName" class="text-input" maxlength="40" placeholder="Sound-Name" required>
+                            <input type="text" name="soundUrl" class="text-input" maxlength="240" placeholder="Link zur Datei / YouTube-Timestamp" required>
+                            <button type="submit" class="btn-buy"><i class="fa-solid fa-paper-plane"></i></button>
+                        </form>
+                    <% } %>
+                    <% if (soundboardRequests && soundboardRequests.length > 0) { %>
+                        <div class="inv-items" style="margin-top: 4px;">
+                            <% soundboardRequests.forEach(r => { %>
+                                <span class="boost-pill" style="border-color: var(--border-color);">
+                                    <i class="fa-solid fa-volume-high" style="color: var(--accent-color);"></i>
+                                    <%= r.sound_name %>
+                                    <span class="boost-meta">(<%= r.status === 'approved' ? 'Genehmigt' : (r.status === 'rejected' ? 'Abgelehnt' : 'In Prüfung') %>)</span>
+                                </span>
+                            <% }) %>
+                        </div>
+                    <% } %>
+                </div>
+            <% } %>
+        </div>
+
+        <!-- Tägliche 24h Rotation -->
+        <div class="section-head">
+            <span class="section-title"><i class="fa-solid fa-arrows-rotate"></i> Heutiger Daily Shop</span>
+            <span class="rotation-timer"><i class="fa-regular fa-clock"></i> Neue Rotation in <%= rotation.nextRotationText %></span>
+        </div>
+
+        <div class="grid-3">
+            <% rotation.titles.forEach(item => { %>
+                <% const owned = cosmetics.unlocks.includes(item.id); %>
+                <% const equipped = cosmetics.activeTitle === item.id; %>
+                <div class="store-card">
+                    <div>
+                        <div class="card-top">
+                            <div class="item-name"><%= item.emoji %> <%= item.label %></div>
+                            <span class="price-tag"><i class="fa-solid fa-frog"></i> <%= item.price %></span>
+                        </div>
+                        <p class="item-desc"><%= item.desc %></p>
+                    </div>
+                    <form action="/store/buy" method="POST">
+                        <input type="hidden" name="itemId" value="<%= item.id %>">
+                        <% if (equipped) { %>
+                            <button type="button" class="btn-subtle equipped" disabled><i class="fa-solid fa-check"></i> Aktiv</button>
+                        <% } else if (owned) { %>
+                            <button type="submit" class="btn-subtle"><i class="fa-solid fa-check"></i> Ausrüsten</button>
+                        <% } else { %>
+                            <button type="submit" class="btn-buy" <%= frogis < item.price ? 'disabled' : '' %>>
+                                <i class="fa-solid fa-cart-shopping"></i> <%= item.price %>
+                            </button>
+                        <% } %>
+                    </form>
+                </div>
+            <% }) %>
+
+            <% rotation.accents.forEach(item => { %>
+                <% const owned = cosmetics.unlocks.includes(item.id); %>
+                <% const equipped = cosmetics.activeAccent && cosmetics.activeAccent.toLowerCase() === item.hex.toLowerCase(); %>
+                <div class="store-card">
+                    <div>
+                        <div class="card-top">
+                            <div class="item-name"><span class="swatch" style="background: <%= item.hex %>;"></span> Akzent: <%= item.label %></div>
+                            <span class="price-tag"><i class="fa-solid fa-frog"></i> <%= item.price %></span>
+                        </div>
+                        <p class="item-desc">Färbt das gesamte Dashboard in deinem Wunsch-Akzent ein.</p>
+                    </div>
+                    <form action="/store/buy" method="POST">
+                        <input type="hidden" name="itemId" value="<%= item.id %>">
+                        <% if (equipped) { %>
+                            <button type="button" class="btn-subtle equipped" disabled><i class="fa-solid fa-check"></i> Aktiv</button>
+                        <% } else if (owned) { %>
+                            <button type="submit" class="btn-subtle"><i class="fa-solid fa-palette"></i> Aktivieren</button>
+                        <% } else { %>
+                            <button type="submit" class="btn-buy" <%= frogis < item.price ? 'disabled' : '' %>>
+                                <i class="fa-solid fa-cart-shopping"></i> <%= item.price %>
+                            </button>
+                        <% } %>
+                    </form>
+                </div>
+            <% }) %>
+
+            <% rotation.cardThemes.forEach(item => { %>
+                <% const owned = cosmetics.unlocks.includes(item.id); %>
+                <% const equipped = cosmetics.activeCardTheme === item.id; %>
+                <div class="store-card">
+                    <div>
+                        <div class="card-top">
+                            <div class="item-name"><i class="fa-solid fa-layer-group" style="color: var(--accent-color);"></i> Karten: <%= item.label %></div>
+                            <span class="price-tag"><i class="fa-solid fa-frog"></i> <%= item.price %></span>
+                        </div>
+                        <p class="item-desc"><%= item.desc %></p>
+                    </div>
+                    <form action="/store/buy" method="POST">
+                        <input type="hidden" name="itemId" value="<%= item.id %>">
+                        <% if (equipped) { %>
+                            <button type="button" class="btn-subtle equipped" disabled><i class="fa-solid fa-check"></i> Aktiv</button>
+                        <% } else if (owned) { %>
+                            <button type="submit" class="btn-subtle"><i class="fa-solid fa-check"></i> Ausrüsten</button>
+                        <% } else { %>
+                            <button type="submit" class="btn-buy" <%= frogis < item.price ? 'disabled' : '' %>>
+                                <i class="fa-solid fa-cart-shopping"></i> <%= item.price %>
+                            </button>
+                        <% } %>
+                    </form>
+                </div>
+            <% }) %>
+        </div>
+
+        <!-- Rotierende Perks & Boosts -->
+        <div class="grid-2">
+            <% rotation.perkIds.forEach(pid => { const p = coreItems[pid]; if (!p) return; %>
+                <% if (pid === 'color_role_30d') { %>
+                    <div class="store-card <%= hasColorRole ? 'active-perk' : '' %>">
+                        <div>
+                            <div class="card-top">
+                                <div class="item-name"><i class="fa-solid <%= p.icon %>" style="color: var(--accent-color);"></i> <%= p.name %></div>
+                                <span class="price-tag"><i class="fa-solid fa-frog"></i> <%= p.price.toLocaleString('de-DE') %></span>
+                            </div>
+                            <p class="item-desc"><%= p.desc %></p>
+                        </div>
+                        <form action="/store/buy" method="POST" class="form-row">
+                            <input type="hidden" name="itemId" value="color_role_30d">
+                            <input type="color" name="colorHex" class="color-picker" value="<%= cosmetics.colorRoleHex || '#f97316' %>" aria-label="Rollenfarbe wählen">
+                            <button type="submit" class="btn-buy" <%= frogis < p.price ? 'disabled' : '' %>>
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> <%= hasColorRole ? 'Aktualisieren' : 'Freischalten' %>
+                            </button>
+                        </form>
+                    </div>
+                <% } else { %>
+                    <% const alreadyQuote = pid === 'status_quote_unlock' && hasStatusQuote; %>
+                    <div class="store-card">
+                        <div>
+                            <div class="card-top">
+                                <div class="item-name"><i class="fa-solid <%= p.icon %>" style="color: var(--accent-color);"></i> <%= p.name %></div>
+                                <span class="price-tag"><i class="fa-solid fa-frog"></i> <%= p.price.toLocaleString('de-DE') %></span>
+                            </div>
+                            <p class="item-desc"><%= p.desc %></p>
+                        </div>
+                        <form action="/store/buy" method="POST">
+                            <input type="hidden" name="itemId" value="<%= p.id %>">
+                            <% if (alreadyQuote) { %>
+                                <button type="button" class="btn-subtle equipped" disabled><i class="fa-solid fa-check"></i> Freigeschaltet</button>
+                            <% } else { %>
+                                <button type="submit" class="btn-buy" <%= frogis < p.price ? 'disabled' : '' %>>
+                                    <i class="fa-solid fa-cart-shopping"></i> <%= p.price.toLocaleString('de-DE') %>
+                                </button>
+                            <% } %>
+                        </form>
+                    </div>
+                <% } %>
+            <% }) %>
+
+            <% if (activeGiveaways && activeGiveaways.length > 0) { %>
+                <div class="store-card">
+                    <div>
+                        <div class="card-top">
+                            <div class="item-name"><i class="fa-solid fa-ticket" style="color: var(--accent-color);"></i> Giveaway-Zusatzlos</div>
+                            <span class="price-tag"><i class="fa-solid fa-frog"></i> 150</span>
+                        </div>
+                        <p class="item-desc">Ein zusätzliches Los für ein laufendes Community-Giveaway (1x pro Giveaway).</p>
+                    </div>
+                    <form action="/store/buy" method="POST" class="form-row">
+                        <input type="hidden" name="itemId" value="giveaway_extra_ticket">
+                        <select name="giveawayId" class="select-input" required>
+                            <% activeGiveaways.forEach(g => { %>
+                                <option value="<%= g.id %>" <%= g.hasExtra ? 'disabled' : '' %>>
+                                    <%= g.title %><%= g.hasExtra ? ' (bereits gekauft)' : '' %>
+                                </option>
+                            <% }) %>
+                        </select>
+                        <button type="submit" class="btn-buy" <%= (frogis < 150 || activeGiveaways.every(g => g.hasExtra)) ? 'disabled' : '' %>>
+                            <i class="fa-solid fa-plus"></i> Los
+                        </button>
+                    </form>
+                </div>
+            <% } %>
+        </div>
+    </main>
+
+    <footer>
+        <a href="/impressum">Impressum</a>
+        <a href="/datenschutz">Datenschutz</a>
+        <a href="/tos">Nutzungsbedingungen</a>
+    </footer>
+</body>
+</html>

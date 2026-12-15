@@ -54,7 +54,7 @@
 
             <div class="card">
                 <div class="card-header">
-                    <h3 class="card-title">User XP bearbeiten</h3>
+                    <h3 class="card-title">User XP &amp; Frogis bearbeiten</h3>
                 </div>
                 <div class="card-body">
                     <div style="overflow-x: auto;">
@@ -63,6 +63,7 @@
                                 <tr style="border-bottom: 1px solid var(--glass-border); color: var(--text-muted); font-size: 13px; text-transform: uppercase;">
                                     <th style="padding: 12px 16px;">User</th>
                                     <th style="padding: 12px 16px;">Aktuelle XP</th>
+                                    <th style="padding: 12px 16px;">Frogis</th>
                                     <th style="padding: 12px 16px;">Level</th>
                                     <th style="padding: 12px 16px;">Bonus (+50%)</th>
                                     <th style="padding: 12px 16px; text-align: right;">Aktion</th>
@@ -79,6 +80,11 @@
                                             <td style="padding: 16px;">
                                                 <span style="background: rgba(249, 115, 22, 0.15); color: var(--accent-color); padding: 4px 8px; border-radius: 12px; font-weight: 600;">
                                                     <%= u.xp %> XP
+                                                </span>
+                                            </td>
+                                            <td style="padding: 16px;">
+                                                <span style="background: rgba(34, 197, 94, 0.15); color: #86efac; padding: 4px 8px; border-radius: 12px; font-weight: 600;">
+                                                    <%= u.frogis || 0 %> Frogis
                                                 </span>
                                             </td>
                                             <td style="padding: 16px;">
@@ -99,8 +105,9 @@
                                                 <div style="display: flex; gap: 8px; justify-content: flex-end; align-items: center;">
                                                     <form action="/dashboard/xp/edit" method="POST" style="display: flex; gap: 8px; align-items: center;">
                                                         <input type="hidden" name="userId" value="<%= u.id %>">
-                                                        <input type="number" name="newXp" value="<%= u.xp %>" style="width: 100px; padding: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--glass-border); border-radius: 8px; color: white; outline: none;">
-                                                        <button type="submit" class="btn btn-primary" style="padding: 8px 16px;">Speichern</button>
+                                                        <input type="number" name="newXp" value="<%= u.xp %>" title="XP" placeholder="XP" style="width: 90px; padding: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--glass-border); border-radius: 8px; color: white; outline: none;">
+                                                        <input type="number" name="newFrogis" value="<%= u.frogis || 0 %>" title="Frogis" placeholder="Frogis" style="width: 85px; padding: 8px; background: rgba(0,0,0,0.2); border: 1px solid var(--glass-border); border-radius: 8px; color: #86efac; outline: none;">
+                                                        <button type="submit" class="btn btn-primary" style="padding: 8px 12px;" title="Speichern" aria-label="Speichern"><i class="fa-solid fa-floppy-disk"></i></button>
                                                     </form>
                                                     <form action="/dashboard/xp/delete" method="POST" onsubmit="return confirm('Möchtest du diesen User wirklich aus der XP-Rangliste löschen?');" style="display: inline;">
                                                         <input type="hidden" name="userId" value="<%= u.id %>">
@@ -114,7 +121,7 @@
                                     <% }) %>
                                 <% } else { %>
                                     <tr>
-                                        <td colspan="5" style="text-align: center; padding: 40px; color: var(--text-muted);">
+                                        <td colspan="6" style="text-align: center; padding: 40px; color: var(--text-muted);">
                                             Keine User-Daten gefunden.
                                         </td>
                                     </tr>

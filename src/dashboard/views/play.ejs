@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Play · Blackjack - the grid.</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-color: #0b0f17;
+            --surface-color: #131a26;
+            --surface-subtle: rgba(255, 255, 255, 0.03);
+            --accent-color: <%= locals.userAccent || '#f97316' %>;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --success: #22c55e;
+            --danger: #ef4444;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .navbar {
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(11, 15, 23, 0.92);
+            backdrop-filter: blur(10px);
+            position: sticky;
+            top: 0;
+            z-index: 40;
+        }
+        .nav-inner {
+            max-width: 1040px;
+            margin: 0 auto;
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+            color: var(--text-main);
+            font-weight: 800;
+            font-size: 18px;
+        }
+        .brand img { width: 28px; height: 28px; border-radius: 7px; }
+        .brand span span { color: var(--accent-color); }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .nav-link {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 500;
+            padding: 7px 12px;
+            border-radius: 8px;
+            transition: background 0.15s ease, color 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .nav-link:hover { color: var(--text-main); background: var(--surface-subtle); }
+        .nav-link.active { color: var(--text-main); background: rgba(255, 255, 255, 0.08); }
+
+        .nav-actions { display: flex; align-items: center; gap: 8px; }
+        .btn-admin {
+            padding: 7px 13px;
+            border-radius: 8px;
+            background: var(--accent-color);
+            color: #ffffff;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-admin:hover { background: #ea580c; }
+        .btn-logout {
+            padding: 7px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 13px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-logout:hover { color: var(--text-main); background: var(--surface-subtle); }
+
+        .container {
+            max-width: 1040px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 28px 20px 56px;
+            flex: 1;
+        }
+
+        .alert {
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-size: 13px;
+            margin-bottom: 18px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .alert-error { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; }
+        .alert-success { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.3); color: #86efac; }
+
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+            padding-bottom: 18px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .page-title {
+            font-size: 22px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .page-title i { color: var(--accent-color); }
+        .balance-pill {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 9px 15px;
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            font-size: 14px;
+            font-weight: 700;
+        }
+        .balance-pill i { color: #22c55e; }
+
+        .gate-card {
+            background: var(--surface-color);
+            border: 1px solid rgba(249, 115, 22, 0.35);
+            border-radius: 14px;
+            padding: 26px;
+            max-width: 680px;
+            margin: 20px auto;
+        }
+        .gate-head {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .gate-badge {
+            background: rgba(249, 115, 22, 0.16);
+            color: var(--accent-color);
+            border: 1px solid rgba(249, 115, 22, 0.35);
+            font-weight: 800;
+            font-size: 13px;
+            padding: 4px 10px;
+            border-radius: 7px;
+        }
+        .gate-text {
+            font-size: 13.5px;
+            color: var(--text-muted);
+            line-height: 1.6;
+            margin-bottom: 16px;
+        }
+        .gate-help {
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 12px 14px;
+            font-size: 12.5px;
+            color: var(--text-muted);
+            line-height: 1.55;
+            margin-bottom: 18px;
+        }
+        .gate-help a { color: var(--accent-color); text-decoration: none; font-weight: 600; }
+        .gate-help a:hover { text-decoration: underline; }
+        .check-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            margin-bottom: 12px;
+            font-size: 13.5px;
+            color: var(--text-main);
+            cursor: pointer;
+        }
+        .check-row input {
+            margin-top: 3px;
+            accent-color: var(--accent-color);
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+        .btn-primary {
+            padding: 10px 18px;
+            border-radius: 9px;
+            background: var(--accent-color);
+            border: none;
+            color: #fff;
+            font-family: inherit;
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-primary:hover { background: #ea580c; }
+        .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+        .play-layout {
+            display: grid;
+            grid-template-columns: 1fr 270px;
+            gap: 16px;
+            align-items: start;
+        }
+        @media (max-width: 820px) {
+            .play-layout { grid-template-columns: 1fr; }
+        }
+
+        .table-card {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 22px;
+        }
+        .hand-zone {
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 14px;
+        }
+        .hand-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            font-size: 12.5px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .hand-total {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .cards-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            min-height: 92px;
+            align-items: center;
+        }
+        .playing-card {
+            width: 64px;
+            height: 90px;
+            border-radius: 9px;
+            background: #f8fafc;
+            color: #0f172a;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 6px 8px;
+            font-weight: 800;
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+            user-select: none;
+            animation: cardDealIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+            transition: transform 0.16s ease, box-shadow 0.16s ease;
+        }
+        .playing-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 18px rgba(0, 0, 0, 0.45);
+        }
+        @keyframes cardDealIn {
+            from { opacity: 0; transform: translateY(-10px) scale(0.94); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes outcomePop {
+            from { opacity: 0; transform: scale(0.98); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .playing-card.red { color: #dc2626; }
+        .playing-card.hidden-card {
+            background: repeating-linear-gradient(
+                45deg,
+                #1e293b,
+                #1e293b 6px,
+                #0f172a 6px,
+                #0f172a 12px
+            );
+            border: 1px solid rgba(249, 115, 22, 0.45);
+            color: var(--accent-color);
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+        .playing-card.hidden-card.theme-card_neon {
+            background: linear-gradient(135deg, #082f49 0%, #0f172a 100%);
+            border: 1px solid #06b6d4;
+            color: #22d3ee;
+            box-shadow: 0 0 16px rgba(6, 182, 212, 0.35);
+        }
+        .playing-card.hidden-card.theme-card_carbon {
+            background: repeating-linear-gradient(45deg, #18181b, #18181b 5px, #09090b 5px, #09090b 10px);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #e4e4e7;
+        }
+        .playing-card.hidden-card.theme-card_gold {
+            background: linear-gradient(135deg, #422006 0%, #1c1917 100%);
+            border: 1px solid #eab308;
+            color: #fde047;
+            box-shadow: 0 0 14px rgba(234, 179, 8, 0.25);
+        }
+        .playing-card.hidden-card.theme-card_emerald {
+            background: linear-gradient(135deg, #064e3b 0%, #022c22 100%);
+            border: 1px solid #10b981;
+            color: #34d399;
+        }
+        .card-corner { font-size: 13px; line-height: 1; }
+        .card-center { font-size: 22px; text-align: center; line-height: 1; }
+
+        .outcome-bar {
+            padding: 11px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            animation: outcomePop 0.22s ease;
+        }
+        .outcome-win { background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.35); color: #86efac; }
+        .outcome-loss { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3); color: #fca5a5; }
+        .outcome-push { background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.3); color: #e2e8f0; }
+
+        .controls-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .chip-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .chip-btn {
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 7px 11px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .chip-btn:hover { border-color: var(--accent-color); color: var(--accent-color); }
+        .chip-btn.active {
+            background: rgba(249, 115, 22, 0.18);
+            border-color: var(--accent-color);
+            color: #fdba74;
+        }
+        .bet-summary-pill {
+            font-size: 12.5px;
+            color: var(--text-muted);
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            padding: 6px 11px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .bet-summary-pill strong { color: var(--accent-color); }
+        .bet-input {
+            width: 96px;
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 8px 10px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .bet-input:focus { outline: none; border-color: var(--accent-color); }
+
+        .action-btn {
+            padding: 9px 15px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-color);
+            color: var(--text-main);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .action-btn:hover { border-color: rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.05); }
+        .action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .action-btn-hit { border-color: rgba(34, 197, 94, 0.45); color: #86efac; background: rgba(34, 197, 94, 0.1); }
+        .action-btn-stand { border-color: rgba(249, 115, 22, 0.45); color: #fdba74; background: rgba(249, 115, 22, 0.1); }
+
+        .side-card {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 18px;
+        }
+        .side-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .side-stat {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 13px;
+        }
+        .side-stat:last-of-type { border-bottom: none; }
+        .side-stat span { color: var(--text-muted); }
+
+        .safe-notice {
+            margin-top: 14px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border-color);
+            font-size: 11.5px;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+        .safe-notice a { color: var(--accent-color); text-decoration: none; }
+
+        footer {
+            padding: 18px 20px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 12px;
+            border-top: 1px solid var(--border-color);
+        }
+        footer a { color: var(--text-muted); text-decoration: none; margin: 0 10px; }
+        footer a:hover { color: var(--text-main); }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-inner">
+            <a href="/dashboard" class="brand">
+                <img src="/public/logo.png" alt="the grid.">
+                <span>the <span>grid.</span></span>
+            </a>
+
+            <div class="nav-links">
+                <a href="/dashboard" class="nav-link"><i class="fa-solid fa-house"></i> Übersicht</a>
+                <% if (wrappedEnabled) { %>
+                    <a href="/recap" class="nav-link"><i class="fa-solid fa-wand-magic-sparkles"></i> Recap</a>
+                <% } %>
+                <a href="/leaderboard" class="nav-link"><i class="fa-solid fa-trophy"></i> Leaderboard</a>
+                <a href="/server" class="nav-link"><i class="fa-solid fa-server"></i> Gameserver</a>
+            </div>
+
+            <div class="nav-actions">
+                <% if (canAccessAdmin) { %>
+                    <a href="/management" class="btn-admin"><i class="fa-solid fa-sliders"></i> Management</a>
+                <% } %>
+                <a href="/logout" class="btn-logout" title="Abmelden" aria-label="Abmelden"><i class="fa-solid fa-right-from-bracket"></i></a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container">
+        <% if (error) { %>
+            <div class="alert alert-error"><i class="fa-solid fa-circle-exclamation"></i> <%= error %></div>
+        <% } %>
+
+        <div class="top-bar">
+            <div class="page-title"><i class="fa-solid fa-dice"></i> Blackjack</div>
+            <div class="balance-pill">
+                <i class="fa-solid fa-frog"></i>
+                <span id="frogis-balance"><%= (frogis || 0).toLocaleString('de-DE') %></span> Frogis
+            </div>
+        </div>
+
+        <% if (!disclaimerAccepted) { %>
+            <section class="gate-card">
+                <div class="gate-head">
+                    <span class="gate-badge">18+</span>
+                    <h2 style="font-size: 18px; font-weight: 700;">Hinweis vor dem Spielen</h2>
+                </div>
+                <p class="gate-text">
+                    Hier kannst du mit deinen virtuellen <strong>Frogis</strong> (Mindesteinsatz 10 Frogis) Blackjack spielen.
+                    Frogis sind eine rein unentgeltliche Community-Währung ohne Echtgeldwert – es gibt keine Einzahlungen, keine Auszahlungen und keine Gewinne mit Geldwert.
+                    Dieses Angebot ist <strong>kein Glücksspiel</strong>.
+                </p>
+                <div class="gate-help">
+                    <i class="fa-solid fa-circle-info" style="color: var(--accent-color); margin-right: 6px;"></i>
+                    <strong>Spielsucht-Hinweis:</strong> Glücksspiel kann süchtig machen. Wenn du oder jemand in deinem Umfeld Probleme mit Glücksspiel hat, findest du kostenlose, anonyme Hilfe bei
+                    <a href="https://www.check-dein-spiel.de" target="_blank" rel="noopener noreferrer">check-dein-spiel.de</a>
+                    oder telefonisch bei der BZgA unter <strong>0800 1 37 27 00</strong>.
+                </div>
+
+                <form action="/play/accept-terms" method="POST">
+                    <label class="check-row">
+                        <input type="checkbox" name="confirmAge" value="1" required>
+                        <span>Ich bestätige, dass ich mindestens <strong>18 Jahre alt (Ü18)</strong> bin.</span>
+                    </label>
+                    <label class="check-row" style="margin-bottom: 18px;">
+                        <input type="checkbox" name="confirmNoGambling" value="1" required>
+                        <span>Ich habe verstanden, dass Frogis unentgeltlich und ohne Geldwert sind, dies kein Glücksspiel ist und Glücksspiel süchtig machen kann.</span>
+                    </label>
+                    <button type="submit" class="btn-primary">
+                        <i class="fa-solid fa-check"></i> Bestätigen &amp; fortfahren
+                    </button>
+                </form>
+            </section>
+        <% } else { %>
+            <div class="play-layout">
+                <section class="table-card">
+                    <div id="outcome-banner" class="outcome-bar" style="display: none;"></div>
+
+                    <div class="hand-zone">
+                        <div class="hand-head">
+                            <span><i class="fa-solid fa-robot"></i> Dealer</span>
+                            <span class="hand-total" id="dealer-total">—</span>
+                        </div>
+                        <div class="cards-row" id="dealer-cards">
+                            <span style="color: var(--text-muted); font-size: 13px;">Setze mindestens 10 Frogis, um zu starten.</span>
+                        </div>
+                    </div>
+
+                    <div class="hand-zone">
+                        <div class="hand-head">
+                            <span><i class="fa-solid fa-user"></i> Deine Hand</span>
+                            <span class="hand-total" id="player-total">—</span>
+                        </div>
+                        <div class="cards-row" id="player-cards">
+                            <span style="color: var(--text-muted); font-size: 13px;">—</span>
+                        </div>
+                    </div>
+
+                    <div id="bet-controls" class="controls-row">
+                        <div class="chip-group">
+                            <button type="button" class="chip-btn active" data-bet="10" onclick="setBet(10)">10</button>
+                            <button type="button" class="chip-btn" data-bet="25" onclick="setBet(25)">25</button>
+                            <button type="button" class="chip-btn" data-bet="50" onclick="setBet(50)">50</button>
+                            <button type="button" class="chip-btn" data-bet="100" onclick="setBet(100)">100</button>
+                            <button type="button" class="chip-btn" data-bet="250" onclick="setBet(250)">250</button>
+                            <input type="number" id="bet-amount" class="bet-input" min="10" step="1" value="10" oninput="syncBetUI()" aria-label="Einsatz in Frogis">
+                            <span class="bet-summary-pill">Einsatz: <strong id="bet-preview">10</strong> Frogis</span>
+                        </div>
+                        <button type="button" class="btn-primary" id="btn-deal" onclick="startBlackjack()">
+                            <i class="fa-solid fa-play"></i> Geben
+                        </button>
+                    </div>
+
+                    <div id="action-controls" class="controls-row" style="display: none;">
+                        <span style="font-size: 13px; color: var(--text-muted);">
+                            Einsatz: <strong id="active-bet" style="color: var(--text-main);">10</strong> Frogis
+                        </span>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" class="action-btn action-btn-hit" id="btn-hit" onclick="sendAction('hit')">
+                                <i class="fa-solid fa-plus"></i> Karte
+                            </button>
+                            <button type="button" class="action-btn action-btn-stand" id="btn-stand" onclick="sendAction('stand')">
+                                <i class="fa-solid fa-hand"></i> Halten
+                            </button>
+                            <button type="button" class="action-btn" id="btn-double" onclick="sendAction('double')">
+                                <i class="fa-solid fa-angles-up"></i> 2x
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <aside class="side-card">
+                    <div class="side-title"><i class="fa-solid fa-chart-pie"></i> Recap-Statistik (<%= new Date().getFullYear() %>)</div>
+                    <div class="side-stat"><span>Spiele</span><strong id="stat-games"><%= (playStats.games || 0).toLocaleString('de-DE') %></strong></div>
+                    <div class="side-stat"><span>Siege</span><strong id="stat-wins" style="color: #86efac;"><%= (playStats.wins || 0).toLocaleString('de-DE') %></strong></div>
+                    <div class="side-stat"><span>Niederlagen</span><strong id="stat-losses" style="color: #fca5a5;"><%= (playStats.losses || 0).toLocaleString('de-DE') %></strong></div>
+                    <div class="side-stat">
+                        <span>Netto</span>
+                        <strong id="stat-net" style="color: <%= (playStats.netFrogis || 0) >= 0 ? '#86efac' : '#fca5a5' %>;">
+                            <%= (playStats.netFrogis || 0) >= 0 ? '+' : '' %><%= (playStats.netFrogis || 0).toLocaleString('de-DE') %>
+                        </strong>
+                    </div>
+
+                    <div class="safe-notice">
+                        6-Deck Blackjack · 3:2 Payout · Dealer steht bei 17.<br>
+                        18+ · Unentgeltliche Frogis, kein Echtgeld-Glücksspiel. Hilfe bei Spielsucht:
+                        <a href="https://www.check-dein-spiel.de" target="_blank" rel="noopener noreferrer">check-dein-spiel.de</a> (0800 1 37 27 00).
+                    </div>
+                </aside>
+            </div>
+        <% } %>
+    </main>
+
+    <footer>
+        <a href="/impressum">Impressum</a>
+        <a href="/datenschutz">Datenschutz</a>
+        <a href="/tos">Nutzungsbedingungen</a>
+    </footer>
+
+    <% if (disclaimerAccepted) { %>
+    <script>
+        const INITIAL_STATE = <%- JSON.stringify(activeGame || null) %>;
+        const CARD_THEME = <%- JSON.stringify(locals.cardTheme || '') %>;
+        const SUIT_SYMBOLS = { S: '♠', H: '♥', D: '♦', C: '♣' };
+        let currentState = INITIAL_STATE;
+        let busy = false;
+
+        function syncBetUI() {
+            const input = document.getElementById('bet-amount');
+            const val = Math.max(0, parseInt(input?.value, 10) || 0);
+            const preview = document.getElementById('bet-preview');
+            if (preview) preview.textContent = val.toLocaleString('de-DE');
+            document.querySelectorAll('.chip-btn[data-bet]').forEach(btn => {
+                btn.classList.toggle('active', Number(btn.getAttribute('data-bet')) === val);
+            });
+        }
+
+        function setBet(val) {
+            const input = document.getElementById('bet-amount');
+            if (input) {
+                input.value = val;
+                syncBetUI();
+            }
+        }
+
+        function renderCard(card, idx = 0) {
+            const delayStyle = `style="animation-delay: ${Math.min(idx * 55, 220)}ms;"`;
+            if (card.hidden) {
+                const themeCls = CARD_THEME ? `theme-${CARD_THEME}` : '';
+                return `<div class="playing-card hidden-card ${themeCls}" ${delayStyle}><i class="fa-solid fa-question"></i></div>`;
+            }
+            const sym = SUIT_SYMBOLS[card.suit] || card.suit;
+            const isRed = sym === '♥' || sym === '♦';
+            return `
+                <div class="playing-card ${isRed ? 'red' : ''}" ${delayStyle}>
+                    <div class="card-corner">${card.rank}${sym}</div>
+                    <div class="card-center">${sym}</div>
+                    <div class="card-corner" style="text-align: right;">${card.rank}${sym}</div>
+                </div>
+            `;
+        }
+
+        function showOutcome(state) {
+            const banner = document.getElementById('outcome-banner');
+            if (!banner) return;
+            if (!state || state.status !== 'finished') {
+                banner.style.display = 'none';
+                return;
+            }
+            banner.className = 'outcome-bar';
+            let text = '';
+            if (state.outcome === 'blackjack') {
+                banner.classList.add('outcome-win');
+                text = `Blackjack! +${state.netFrogis.toLocaleString('de-DE')} Frogis`;
+            } else if (state.outcome === 'win') {
+                banner.classList.add('outcome-win');
+                text = `Gewonnen! +${state.netFrogis.toLocaleString('de-DE')} Frogis`;
+            } else if (state.outcome === 'push') {
+                banner.classList.add('outcome-push');
+                text = 'Unentschieden · Einsatz zurück';
+            } else {
+                banner.classList.add('outcome-loss');
+                text = `Verloren · ${state.netFrogis.toLocaleString('de-DE')} Frogis`;
+            }
+            banner.innerHTML = `<span>${text}</span><span>Auszahlung: ${state.payout.toLocaleString('de-DE')} Frogis</span>`;
+            banner.style.display = 'flex';
+        }
+
+        function renderState(state) {
+            currentState = state;
+            if (!state) return;
+
+            const balEl = document.getElementById('frogis-balance');
+            if (balEl && typeof state.frogis === 'number') {
+                balEl.textContent = state.frogis.toLocaleString('de-DE');
+            }
+
+            document.getElementById('dealer-cards').innerHTML = (state.dealerCards || []).map(renderCard).join('');
+            document.getElementById('player-cards').innerHTML = (state.playerCards || []).map(renderCard).join('');
+            document.getElementById('dealer-total').textContent = state.dealerTotal ?? '—';
+            document.getElementById('player-total').textContent = state.playerTotal ?? '—';
+
+            const betControls = document.getElementById('bet-controls');
+            const actionControls = document.getElementById('action-controls');
+            if (state.status === 'playing') {
+                betControls.style.display = 'none';
+                actionControls.style.display = 'flex';
+                document.getElementById('active-bet').textContent = state.bet.toLocaleString('de-DE');
+                document.getElementById('btn-double').disabled = !state.canDouble;
+            } else {
+                betControls.style.display = 'flex';
+                actionControls.style.display = 'none';
+            }
+
+            showOutcome(state);
+
+            if (state.status === 'finished') {
+                const g = document.getElementById('stat-games');
+                const w = document.getElementById('stat-wins');
+                const l = document.getElementById('stat-losses');
+                const n = document.getElementById('stat-net');
+                const parseNum = (el) => Number(String(el.textContent).replace(/[^\d-]/g, '')) || 0;
+                if (g) g.textContent = (parseNum(g) + 1).toLocaleString('de-DE');
+                if (w && (state.outcome === 'win' || state.outcome === 'blackjack')) {
+                    w.textContent = (parseNum(w) + 1).toLocaleString('de-DE');
+                }
+                if (l && state.outcome === 'loss') {
+                    l.textContent = (parseNum(l) + 1).toLocaleString('de-DE');
+                }
+                if (n) {
+                    const nextNet = parseNum(n) + (state.netFrogis || 0);
+                    n.textContent = (nextNet >= 0 ? '+' : '') + nextNet.toLocaleString('de-DE');
+                    n.style.color = nextNet >= 0 ? '#86efac' : '#fca5a5';
+                }
+            }
+        }
+
+        async function startBlackjack() {
+            if (busy) return;
+            busy = true;
+            const bet = Number(document.getElementById('bet-amount').value);
+            try {
+                const res = await fetch('/api/play/blackjack/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ bet })
+                });
+                const data = await res.json();
+                if (!res.ok || data.error) {
+                    alert(data.error || 'Fehler beim Starten.');
+                } else {
+                    renderState(data.state);
+                }
+            } catch (e) {
+                alert('Verbindungsfehler.');
+            } finally {
+                busy = false;
+            }
+        }
+
+        async function sendAction(action) {
+            if (busy) return;
+            busy = true;
+            try {
+                const res = await fetch('/api/play/blackjack/action', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action })
+                });
+                const data = await res.json();
+                if (!res.ok || data.error) {
+                    alert(data.error || 'Aktion fehlgeschlagen.');
+                } else {
+                    renderState(data.state);
+                }
+            } catch (e) {
+                alert('Verbindungsfehler.');
+            } finally {
+                busy = false;
+            }
+        }
+
+        if (INITIAL_STATE) {
+            renderState(INITIAL_STATE);
+        }
+    </script>
+    <% } %>
+</body>
+</html>

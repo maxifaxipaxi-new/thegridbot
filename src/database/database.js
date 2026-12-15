@@ -327,11 +327,76 @@ class Database {
         PRIMARY KEY (date_key, userId)
       );
       CREATE INDEX IF NOT EXISTS idx_user_presence_last_seen ON user_presence_daily(last_seen);
+
+      CREATE TABLE IF NOT EXISTS user_xp_history (
+        date_key TEXT NOT NULL,
+        userId TEXT NOT NULL,
+        xp_earned INTEGER DEFAULT 0,
+        frogis_earned INTEGER DEFAULT 0,
+        PRIMARY KEY (date_key, userId)
+      );
+      CREATE INDEX IF NOT EXISTS idx_user_xp_history_user ON user_xp_history(userId, date_key);
+
+      CREATE TABLE IF NOT EXISTS user_store_unlocks (
+        userId TEXT NOT NULL,
+        itemId TEXT NOT NULL,
+        unlocked_at INTEGER NOT NULL,
+        PRIMARY KEY (userId, itemId)
+      );
+
+      CREATE TABLE IF NOT EXISTS giveaway_extra_tickets (
+        giveawayId INTEGER NOT NULL,
+        userId TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (giveawayId, userId)
+      );
+
+      CREATE TABLE IF NOT EXISTS frogi_gifts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        senderId TEXT NOT NULL,
+        recipientId TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_frogi_gifts_sender ON frogi_gifts(senderId, created_at);
+
+      CREATE TABLE IF NOT EXISTS soundboard_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        userId TEXT NOT NULL,
+        sound_name TEXT NOT NULL,
+        sound_url TEXT NOT NULL,
+        status TEXT DEFAULT 'pending',
+        reviewed_by TEXT DEFAULT NULL,
+        created_at INTEGER NOT NULL
+      );
     `);
 
     try { await db.exec('ALTER TABLE wrapped_user_yearly ADD COLUMN online_minutes INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE wrapped_user_yearly ADD COLUMN blackjack_games INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE wrapped_user_yearly ADD COLUMN blackjack_wins INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE wrapped_user_yearly ADD COLUMN blackjack_losses INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE wrapped_user_yearly ADD COLUMN blackjack_pushes INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE wrapped_user_yearly ADD COLUMN blackjack_wagered INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE wrapped_user_yearly ADD COLUMN blackjack_net_frogis INTEGER DEFAULT 0'); } catch (err) {}
     try { await db.exec('ALTER TABLE wrapped_server_yearly ADD COLUMN peak_online_users INTEGER DEFAULT 0'); } catch (err) {}
     try { await db.exec('ALTER TABLE wrapped_server_yearly ADD COLUMN peak_voice_users INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE wrapped_server_yearly ADD COLUMN total_blackjack_games INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE wrapped_server_yearly ADD COLUMN total_blackjack_wagered INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN play_disclaimer_accepted INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN xp_boost_expires_at INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN color_role_id TEXT DEFAULT NULL'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN color_role_hex TEXT DEFAULT NULL'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN color_role_expires_at INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN active_title TEXT DEFAULT NULL'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN active_accent TEXT DEFAULT NULL'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN leaderboard_highlight_expires_at INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN active_card_theme TEXT DEFAULT NULL'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN status_quote TEXT DEFAULT NULL'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN stream_highlight_expires_at INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN vc_boost_expires_at INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN vc_preset_template TEXT DEFAULT NULL'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN leaderboard_highlight_enabled INTEGER DEFAULT 1'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN soundboard_slots INTEGER DEFAULT 0'); } catch (err) {}
 
     try { await db.exec('ALTER TABLE wrapped_user_games ADD COLUMN play_minutes INTEGER DEFAULT 0'); } catch (err) {}
     try { await db.exec('ALTER TABLE wrapped_user_games ADD COLUMN sessions_count INTEGER DEFAULT 0'); } catch (err) {}
@@ -353,6 +418,18 @@ class Database {
     } catch (err) {
       // Column might already exist, ignore error
     }
+
+    try { await db.exec('ALTER TABLE users ADD COLUMN frogis INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN frogi_xp_remainder INTEGER DEFAULT 0'); } catch (err) {}
+
+    // One-time backfill: 1 Frogi per 10 XP for all existing users
+    try {
+      const frogiMigrated = await db.get('SELECT value FROM wrapped_meta WHERE key = ?', ['frogis_v1_backfill']);
+      if (!frogiMigrated || frogiMigrated.value !== '1') {
+        await db.run('UPDATE users SET frogis = COALESCE(xp, 0) / 10, frogi_xp_remainder = COALESCE(xp, 0) % 10');
+        await db.run('INSERT OR REPLACE INTO wrapped_meta (key, value) VALUES (?, ?)', ['frogis_v1_backfill', '1']);
+      }
+    } catch (err) {}
 
     try {
       await db.exec('ALTER TABLE users ADD COLUMN lastWeeklyTimestamp INTEGER DEFAULT 0');
@@ -600,7 +677,7 @@ class Database {
   async getUserProfile(userId) {
     const db = await this.dbPromise;
     return await db.get(
-      'SELECT id, xp, level, lastMessageTimestamp, dailyVoicePoints, dailyVoiceReset, hasBonus, lastWeeklyTimestamp, lastPenaltyTimestamp FROM users WHERE id = ?',
+      'SELECT id, xp, level, lastMessageTimestamp, dailyVoicePoints, dailyVoiceReset, hasBonus, lastWeeklyTimestamp, lastPenaltyTimestamp, frogis, frogi_xp_remainder, COALESCE(play_disclaimer_accepted, 0) as play_disclaimer_accepted FROM users WHERE id = ?',
       [userId]
     );
   }
@@ -674,7 +751,12 @@ class Database {
           ['DELETE FROM wrapped_user_yearly WHERE userId = ?', [userId]],
           ['DELETE FROM wrapped_user_games WHERE userId = ?', [userId]],
           ['DELETE FROM wrapped_shares WHERE userId = ?', [userId]],
-          ['DELETE FROM user_presence_daily WHERE userId = ?', [userId]]
+          ['DELETE FROM user_presence_daily WHERE userId = ?', [userId]],
+          ['DELETE FROM user_xp_history WHERE userId = ?', [userId]],
+          ['DELETE FROM user_store_unlocks WHERE userId = ?', [userId]],
+          ['DELETE FROM giveaway_extra_tickets WHERE userId = ?', [userId]],
+          ['DELETE FROM frogi_gifts WHERE senderId = ? OR recipientId = ?', [userId, userId]],
+          ['DELETE FROM soundboard_requests WHERE userId = ?', [userId]]
         ];
 
         for (const [sql, params] of queries) {
@@ -695,13 +777,23 @@ class Database {
     });
   }
 
-  // --- Leveling & XP ---
+  // --- Leveling & XP & Frogis ---
+  applyXpAndFrogis(userData, xpToAdd) {
+    const amount = Math.max(0, parseInt(xpToAdd, 10) || 0);
+    userData.xp = (userData.xp || 0) + amount;
+    const totalRem = (userData.frogi_xp_remainder || 0) + amount;
+    const earnedFrogis = Math.floor(totalRem / 10);
+    userData.frogi_xp_remainder = totalRem % 10;
+    userData.frogis = (userData.frogis || 0) + earnedFrogis;
+    return earnedFrogis;
+  }
+
   async getUser(userId) {
     const db = await this.dbPromise;
-    let user = await db.get('SELECT xp, level, lastMessageTimestamp, dailyVoicePoints, dailyVoiceReset, hasBonus, lastWeeklyTimestamp, lastPenaltyTimestamp FROM users WHERE id = ?', [userId]);
+    let user = await db.get('SELECT xp, level, lastMessageTimestamp, dailyVoicePoints, dailyVoiceReset, hasBonus, lastWeeklyTimestamp, lastPenaltyTimestamp, frogis, frogi_xp_remainder FROM users WHERE id = ?', [userId]);
     if (!user) {
-      user = { xp: 0, level: 0, lastMessageTimestamp: 0, dailyVoicePoints: 0, dailyVoiceReset: 0, hasBonus: 0, lastWeeklyTimestamp: 0, lastPenaltyTimestamp: 0 };
-      await db.run('INSERT INTO users (id, xp, level, lastMessageTimestamp, dailyVoicePoints, dailyVoiceReset, hasBonus, lastWeeklyTimestamp, lastPenaltyTimestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [userId, 0, 0, 0, 0, 0, 0, 0, 0]);
+      user = { xp: 0, level: 0, lastMessageTimestamp: 0, dailyVoicePoints: 0, dailyVoiceReset: 0, hasBonus: 0, lastWeeklyTimestamp: 0, lastPenaltyTimestamp: 0, frogis: 0, frogi_xp_remainder: 0 };
+      await db.run('INSERT INTO users (id, xp, level, lastMessageTimestamp, dailyVoicePoints, dailyVoiceReset, hasBonus, lastWeeklyTimestamp, lastPenaltyTimestamp, frogis, frogi_xp_remainder) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [userId, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     }
     return user;
   }
@@ -709,8 +801,8 @@ class Database {
   async updateUser(userId, userData) {
     const db = await this.dbPromise;
     await db.run(`
-      INSERT INTO users (id, xp, level, lastMessageTimestamp, dailyVoicePoints, dailyVoiceReset, hasBonus, lastWeeklyTimestamp, lastPenaltyTimestamp)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO users (id, xp, level, lastMessageTimestamp, dailyVoicePoints, dailyVoiceReset, hasBonus, lastWeeklyTimestamp, lastPenaltyTimestamp, frogis, frogi_xp_remainder)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         xp = excluded.xp,
         level = excluded.level,
@@ -719,8 +811,421 @@ class Database {
         dailyVoiceReset = excluded.dailyVoiceReset,
         hasBonus = excluded.hasBonus,
         lastWeeklyTimestamp = excluded.lastWeeklyTimestamp,
-        lastPenaltyTimestamp = excluded.lastPenaltyTimestamp
-    `, [userId, userData.xp, userData.level, userData.lastMessageTimestamp, userData.dailyVoicePoints, userData.dailyVoiceReset, userData.hasBonus || 0, userData.lastWeeklyTimestamp || 0, userData.lastPenaltyTimestamp || 0]);
+        lastPenaltyTimestamp = excluded.lastPenaltyTimestamp,
+        frogis = excluded.frogis,
+        frogi_xp_remainder = excluded.frogi_xp_remainder
+    `, [userId, userData.xp, userData.level, userData.lastMessageTimestamp, userData.dailyVoicePoints, userData.dailyVoiceReset, userData.hasBonus || 0, userData.lastWeeklyTimestamp || 0, userData.lastPenaltyTimestamp || 0, userData.frogis || 0, userData.frogi_xp_remainder || 0]);
+  }
+
+  async setUserFrogis(userId, newFrogis) {
+    const db = await this.dbPromise;
+    const val = Math.max(0, parseInt(newFrogis, 10) || 0);
+    return this.withWriteLock(async () => {
+      await this.getUser(userId);
+      const row = await db.get('SELECT frogis FROM users WHERE id = ?', [userId]);
+      const current = row?.frogis || 0;
+      const delta = val - current;
+      await db.run('UPDATE users SET frogis = ? WHERE id = ?', [val, userId]);
+      if (delta !== 0) {
+        await this._recordUserXpHistoryLocked(db, userId, 0, delta);
+      }
+    });
+  }
+
+  async setPlayDisclaimerAccepted(userId) {
+    const db = await this.dbPromise;
+    await this.getUser(userId);
+    await db.run('UPDATE users SET play_disclaimer_accepted = 1 WHERE id = ?', [userId]);
+  }
+
+  async getUserCosmetics(userId) {
+    const db = await this.dbPromise;
+    await this.getUser(userId);
+    const row = await db.get(
+      `SELECT xp_boost_expires_at, color_role_id, color_role_hex, color_role_expires_at,
+              active_title, active_accent, leaderboard_highlight_expires_at,
+              active_card_theme, status_quote, stream_highlight_expires_at,
+              vc_boost_expires_at, vc_preset_template, leaderboard_highlight_enabled,
+              soundboard_slots
+       FROM users WHERE id = ?`,
+      [userId]
+    );
+    const unlockRows = await db.all('SELECT itemId FROM user_store_unlocks WHERE userId = ?', [userId]);
+    return {
+      xpBoostExpiresAt: row?.xp_boost_expires_at || 0,
+      colorRoleId: row?.color_role_id || null,
+      colorRoleHex: row?.color_role_hex || null,
+      colorRoleExpiresAt: row?.color_role_expires_at || 0,
+      activeTitle: row?.active_title || null,
+      activeAccent: row?.active_accent || null,
+      activeCardTheme: row?.active_card_theme || null,
+      statusQuote: row?.status_quote || null,
+      leaderboardHighlightExpiresAt: row?.leaderboard_highlight_expires_at || 0,
+      leaderboardHighlightEnabled: row?.leaderboard_highlight_enabled !== 0,
+      streamHighlightExpiresAt: row?.stream_highlight_expires_at || 0,
+      vcBoostExpiresAt: row?.vc_boost_expires_at || 0,
+      vcPresetTemplate: row?.vc_preset_template || null,
+      soundboardSlots: row?.soundboard_slots || 0,
+      unlocks: unlockRows.map(r => r.itemId)
+    };
+  }
+
+  async hasActiveXpBoost(userId) {
+    const db = await this.dbPromise;
+    const row = await db.get('SELECT xp_boost_expires_at FROM users WHERE id = ?', [userId]);
+    return Boolean(row && (row.xp_boost_expires_at || 0) > Date.now());
+  }
+
+  async activateXpBoost(userId, durationMs) {
+    const db = await this.dbPromise;
+    return this.withWriteLock(async () => {
+      await this.getUser(userId);
+      const row = await db.get('SELECT xp_boost_expires_at FROM users WHERE id = ?', [userId]);
+      const now = Date.now();
+      const base = Math.max(now, row?.xp_boost_expires_at || 0);
+      const next = base + durationMs;
+      await db.run('UPDATE users SET xp_boost_expires_at = ? WHERE id = ?', [next, userId]);
+      return next;
+    });
+  }
+
+  async setUserColorRole(userId, roleId, hexColor, expiresAt) {
+    const db = await this.dbPromise;
+    await this.getUser(userId);
+    await db.run(
+      'UPDATE users SET color_role_id = ?, color_role_hex = ?, color_role_expires_at = ? WHERE id = ?',
+      [roleId, hexColor, expiresAt, userId]
+    );
+  }
+
+  async getExpiredColorRoles(now = Date.now()) {
+    const db = await this.dbPromise;
+    return db.all(
+      'SELECT id, color_role_id FROM users WHERE color_role_id IS NOT NULL AND color_role_expires_at > 0 AND color_role_expires_at <= ?',
+      [now]
+    );
+  }
+
+  async clearUserColorRole(userId) {
+    const db = await this.dbPromise;
+    await db.run(
+      'UPDATE users SET color_role_id = NULL, color_role_hex = NULL, color_role_expires_at = 0 WHERE id = ?',
+      [userId]
+    );
+  }
+
+  async unlockStoreItem(userId, itemId) {
+    const db = await this.dbPromise;
+    await db.run(
+      'INSERT OR IGNORE INTO user_store_unlocks (userId, itemId, unlocked_at) VALUES (?, ?, ?)',
+      [userId, itemId, Date.now()]
+    );
+  }
+
+  async equipUserCosmetic(userId, { title, accent, cardTheme, statusQuote, vcPresetTemplate, leaderboardHighlightEnabled }) {
+    const db = await this.dbPromise;
+    await this.getUser(userId);
+    if (title !== undefined) {
+      await db.run('UPDATE users SET active_title = ? WHERE id = ?', [title || null, userId]);
+    }
+    if (accent !== undefined) {
+      await db.run('UPDATE users SET active_accent = ? WHERE id = ?', [accent || null, userId]);
+    }
+    if (cardTheme !== undefined) {
+      await db.run('UPDATE users SET active_card_theme = ? WHERE id = ?', [cardTheme || null, userId]);
+    }
+    if (statusQuote !== undefined) {
+      await db.run('UPDATE users SET status_quote = ? WHERE id = ?', [statusQuote || null, userId]);
+    }
+    if (vcPresetTemplate !== undefined) {
+      await db.run('UPDATE users SET vc_preset_template = ? WHERE id = ?', [vcPresetTemplate || null, userId]);
+    }
+    if (leaderboardHighlightEnabled !== undefined) {
+      await db.run('UPDATE users SET leaderboard_highlight_enabled = ? WHERE id = ?', [leaderboardHighlightEnabled ? 1 : 0, userId]);
+    }
+  }
+
+  async resetUserCosmetics(userId) {
+    const db = await this.dbPromise;
+    await this.getUser(userId);
+    await db.run(
+      `UPDATE users SET active_title = NULL, active_accent = NULL, active_card_theme = NULL,
+       status_quote = NULL, vc_preset_template = NULL, leaderboard_highlight_enabled = 0 WHERE id = ?`,
+      [userId]
+    );
+  }
+
+  async activateTimedPerk(userId, column, durationMs) {
+    const allowed = new Set(['stream_highlight_expires_at', 'vc_boost_expires_at', 'leaderboard_highlight_expires_at', 'xp_boost_expires_at']);
+    if (!allowed.has(column)) throw new Error('Invalid perk column');
+    const db = await this.dbPromise;
+    return this.withWriteLock(async () => {
+      await this.getUser(userId);
+      const row = await db.get(`SELECT ${column} as val FROM users WHERE id = ?`, [userId]);
+      const now = Date.now();
+      const base = Math.max(now, row?.val || 0);
+      const next = base + durationMs;
+      await db.run(`UPDATE users SET ${column} = ? WHERE id = ?`, [next, userId]);
+      return next;
+    });
+  }
+
+  async incrementSoundboardSlots(userId) {
+    const db = await this.dbPromise;
+    await this.getUser(userId);
+    await db.run('UPDATE users SET soundboard_slots = COALESCE(soundboard_slots, 0) + 1 WHERE id = ?', [userId]);
+  }
+
+  async submitSoundboardRequest(userId, soundName, soundUrl) {
+    const db = await this.dbPromise;
+    return this.withWriteLock(async () => {
+      await this.getUser(userId);
+      const row = await db.get('SELECT soundboard_slots FROM users WHERE id = ?', [userId]);
+      const slots = row?.soundboard_slots || 0;
+      if (slots <= 0) {
+        return { ok: false, error: 'Du hast keinen verfügbaren Soundboard-Slot.' };
+      }
+      await db.run('UPDATE users SET soundboard_slots = soundboard_slots - 1 WHERE id = ?', [userId]);
+      await db.run(
+        'INSERT INTO soundboard_requests (userId, sound_name, sound_url, status, created_at) VALUES (?, ?, ?, ?, ?)',
+        [userId, soundName, soundUrl, 'pending', Date.now()]
+      );
+      return { ok: true };
+    });
+  }
+
+  async getUserSoundboardRequests(userId) {
+    const db = await this.dbPromise;
+    return db.all('SELECT * FROM soundboard_requests WHERE userId = ? ORDER BY created_at DESC', [userId]);
+  }
+
+  async getAllSoundboardRequests() {
+    const db = await this.dbPromise;
+    return db.all('SELECT * FROM soundboard_requests ORDER BY created_at DESC LIMIT 50');
+  }
+
+  async reviewSoundboardRequest(id, status, reviewerId) {
+    const db = await this.dbPromise;
+    await db.run('UPDATE soundboard_requests SET status = ?, reviewed_by = ? WHERE id = ?', [status, reviewerId, id]);
+  }
+
+  async hasActiveStreamHighlightByTwitch(twitchLogin) {
+    if (!twitchLogin) return false;
+    const db = await this.dbPromise;
+    const row = await db.get(
+      `SELECT u.stream_highlight_expires_at
+       FROM announcements_twitch t
+       JOIN users u ON u.id = t.discordUserId
+       WHERE LOWER(t.username) = LOWER(?) AND u.stream_highlight_expires_at > ?`,
+      [twitchLogin, Date.now()]
+    );
+    return Boolean(row);
+  }
+
+  async activateLeaderboardHighlight(userId, durationMs) {
+    const db = await this.dbPromise;
+    return this.withWriteLock(async () => {
+      await this.getUser(userId);
+      const row = await db.get('SELECT leaderboard_highlight_expires_at FROM users WHERE id = ?', [userId]);
+      const now = Date.now();
+      const base = Math.max(now, row?.leaderboard_highlight_expires_at || 0);
+      const next = base + durationMs;
+      await db.run('UPDATE users SET leaderboard_highlight_expires_at = ?, leaderboard_highlight_enabled = 1 WHERE id = ?', [next, userId]);
+      return next;
+    });
+  }
+
+  async getActiveLeaderboardHighlights(now = Date.now()) {
+    const db = await this.dbPromise;
+    const rows = await db.all(
+      'SELECT id FROM users WHERE leaderboard_highlight_expires_at > ? AND COALESCE(leaderboard_highlight_enabled, 1) = 1',
+      [now]
+    );
+    return new Set(rows.map(r => r.id));
+  }
+
+  async hasGiveawayExtraTicket(giveawayId, userId) {
+    const db = await this.dbPromise;
+    const row = await db.get(
+      'SELECT 1 FROM giveaway_extra_tickets WHERE giveawayId = ? AND userId = ?',
+      [giveawayId, userId]
+    );
+    return Boolean(row);
+  }
+
+  async addGiveawayExtraTicket(giveawayId, userId) {
+    const db = await this.dbPromise;
+    await db.run(
+      'INSERT OR IGNORE INTO giveaway_extra_tickets (giveawayId, userId, created_at) VALUES (?, ?, ?)',
+      [giveawayId, userId, Date.now()]
+    );
+  }
+
+  async getGiveawayExtraTickets(giveawayId) {
+    const db = await this.dbPromise;
+    const rows = await db.all('SELECT userId FROM giveaway_extra_tickets WHERE giveawayId = ?', [giveawayId]);
+    return rows.map(r => r.userId);
+  }
+
+  async getGiftSentLast24h(senderId) {
+    const db = await this.dbPromise;
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    const row = await db.get(
+      'SELECT COALESCE(SUM(amount), 0) as total FROM frogi_gifts WHERE senderId = ? AND created_at > ?',
+      [senderId, cutoff]
+    );
+    return row?.total || 0;
+  }
+
+  async transferFrogisGift(senderId, recipientId, amount) {
+    const db = await this.dbPromise;
+    const qty = Math.floor(Number(amount));
+    if (!senderId || !recipientId || senderId === recipientId || !Number.isInteger(qty) || qty < 1 || qty > 100) {
+      return { ok: false, error: 'Ungültige Geschenkmenge (1–100 Frogis).' };
+    }
+    return this.withWriteLock(async () => {
+      await this.getUser(senderId);
+      await this.getUser(recipientId);
+
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+      const sentRow = await db.get(
+        'SELECT COALESCE(SUM(amount), 0) as total FROM frogi_gifts WHERE senderId = ? AND created_at > ?',
+        [senderId, cutoff]
+      );
+      const sent24h = sentRow?.total || 0;
+      if (sent24h + qty > 100) {
+        return { ok: false, error: `Tageslimit erreicht: Du kannst in 24h maximal 100 Frogis verschenken (noch ${Math.max(0, 100 - sent24h)} verfügbar).` };
+      }
+
+      const senderRow = await db.get('SELECT frogis FROM users WHERE id = ?', [senderId]);
+      const senderFrogis = senderRow?.frogis || 0;
+      if (senderFrogis < qty) {
+        return { ok: false, error: `Nicht genug Frogis (aktuell: ${senderFrogis}).` };
+      }
+
+      const recipientRow = await db.get('SELECT frogis FROM users WHERE id = ?', [recipientId]);
+      const nextSender = senderFrogis - qty;
+      const nextRecipient = (recipientRow?.frogis || 0) + qty;
+      const now = Date.now();
+
+      await db.run('UPDATE users SET frogis = ? WHERE id = ?', [nextSender, senderId]);
+      await db.run('UPDATE users SET frogis = ? WHERE id = ?', [nextRecipient, recipientId]);
+      await db.run(
+        'INSERT INTO frogi_gifts (senderId, recipientId, amount, created_at) VALUES (?, ?, ?, ?)',
+        [senderId, recipientId, qty, now]
+      );
+      await this._recordUserXpHistoryLocked(db, senderId, 0, -qty, now);
+      await this._recordUserXpHistoryLocked(db, recipientId, 0, qty, now);
+
+      return { ok: true, senderFrogis: nextSender, recipientFrogis: nextRecipient, remaining24h: 100 - (sent24h + qty) };
+    });
+  }
+
+  async adjustUserFrogisAtomic(userId, delta) {
+    const db = await this.dbPromise;
+    return this.withWriteLock(async () => {
+      await this.getUser(userId);
+      const row = await db.get('SELECT frogis FROM users WHERE id = ?', [userId]);
+      const current = row?.frogis || 0;
+      if (delta < 0 && current + delta < 0) {
+        return { ok: false, frogis: current };
+      }
+      const next = Math.max(0, current + delta);
+      await db.run('UPDATE users SET frogis = ? WHERE id = ?', [next, userId]);
+      if (delta !== 0) {
+        await this._recordUserXpHistoryLocked(db, userId, 0, delta);
+      }
+      return { ok: true, frogis: next };
+    });
+  }
+
+  async _recordUserXpHistoryLocked(db, userId, xpDelta = 0, frogiDelta = 0, timestamp = Date.now()) {
+    if (!userId || (xpDelta === 0 && frogiDelta === 0)) return;
+    const dateKey = this._getBerlinDateKey(timestamp);
+    await db.run(
+      `INSERT INTO user_xp_history (date_key, userId, xp_earned, frogis_earned)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(date_key, userId) DO UPDATE SET
+         xp_earned = xp_earned + excluded.xp_earned,
+         frogis_earned = frogis_earned + excluded.frogis_earned`,
+      [dateKey, userId, xpDelta, frogiDelta]
+    );
+  }
+
+  async recordUserXpHistory(userId, xpDelta = 0, frogiDelta = 0, timestamp = Date.now()) {
+    if (!userId || (xpDelta === 0 && frogiDelta === 0)) return;
+    const db = await this.dbPromise;
+    return this.withWriteLock(async () => {
+      await this._recordUserXpHistoryLocked(db, userId, xpDelta, frogiDelta, timestamp);
+    });
+  }
+
+  async getUserXpHistory(userId, days = 30) {
+    const db = await this.dbPromise;
+    const sinceTs = Date.now() - (days - 1) * 24 * 60 * 60 * 1000;
+    const sinceKey = this._getBerlinDateKey(sinceTs);
+    const rows = await db.all(
+      'SELECT date_key, xp_earned, frogis_earned FROM user_xp_history WHERE userId = ? AND date_key >= ? ORDER BY date_key ASC',
+      [userId, sinceKey]
+    );
+    return rows.map(r => {
+      const [y, m, d] = r.date_key.split('-');
+      return {
+        dateKey: r.date_key,
+        label: `${d}.${m}.`,
+        xp: r.xp_earned || 0,
+        frogis: r.frogis_earned || 0
+      };
+    });
+  }
+
+  async recordBlackjackRecap(userId, { wagered = 0, netFrogis = 0, outcome = 'loss' }, timestamp = Date.now()) {
+    if (!userId) return;
+    const db = await this.dbPromise;
+    const { year, month, hour } = this._getBerlinDateParts(timestamp);
+    const winInc = outcome === 'win' || outcome === 'blackjack' ? 1 : 0;
+    const lossInc = outcome === 'loss' ? 1 : 0;
+    const pushInc = outcome === 'push' ? 1 : 0;
+
+    return this.withWriteLock(async () => {
+      await db.run(
+        'INSERT OR IGNORE INTO wrapped_user_yearly (year, userId, updated_at) VALUES (?, ?, ?)',
+        [year, userId, Date.now()]
+      );
+      const row = await db.get(
+        'SELECT peak_hour_counts, monthly_activity FROM wrapped_user_yearly WHERE year = ? AND userId = ?',
+        [year, userId]
+      );
+      const newPeak = this._bumpJsonCounter(row?.peak_hour_counts, hour, 1);
+      const newMonthly = this._bumpJsonCounter(row?.monthly_activity, month, 1);
+      await db.run(
+        `UPDATE wrapped_user_yearly
+         SET blackjack_games = COALESCE(blackjack_games, 0) + 1,
+             blackjack_wins = COALESCE(blackjack_wins, 0) + ?,
+             blackjack_losses = COALESCE(blackjack_losses, 0) + ?,
+             blackjack_pushes = COALESCE(blackjack_pushes, 0) + ?,
+             blackjack_wagered = COALESCE(blackjack_wagered, 0) + ?,
+             blackjack_net_frogis = COALESCE(blackjack_net_frogis, 0) + ?,
+             peak_hour_counts = ?,
+             monthly_activity = ?,
+             updated_at = ?
+         WHERE year = ? AND userId = ?`,
+        [winInc, lossInc, pushInc, wagered, netFrogis, newPeak, newMonthly, Date.now(), year, userId]
+      );
+
+      await db.run(
+        'INSERT OR IGNORE INTO wrapped_server_yearly (year, updated_at) VALUES (?, ?)',
+        [year, Date.now()]
+      );
+      await db.run(
+        `UPDATE wrapped_server_yearly
+         SET total_blackjack_games = COALESCE(total_blackjack_games, 0) + 1,
+             total_blackjack_wagered = COALESCE(total_blackjack_wagered, 0) + ?,
+             updated_at = ?
+         WHERE year = ?`,
+        [wagered, Date.now(), year]
+      );
+    });
   }
 
   async deleteUser(userId) {
@@ -741,7 +1246,9 @@ class Database {
         dailyVoiceReset: r.dailyVoiceReset,
         hasBonus: r.hasBonus,
         lastWeeklyTimestamp: r.lastWeeklyTimestamp,
-        lastPenaltyTimestamp: r.lastPenaltyTimestamp
+        lastPenaltyTimestamp: r.lastPenaltyTimestamp,
+        frogis: r.frogis || 0,
+        frogi_xp_remainder: r.frogi_xp_remainder || 0
       };
     }
     return result;
@@ -795,13 +1302,21 @@ class Database {
     await db.run('BEGIN TRANSACTION');
     try {
       await db.run(`INSERT INTO redeem_history (userId, code, redeemedAt) VALUES (?, ?, ?)`, [userId, code, Date.now()]);
+      const existing = await db.get('SELECT frogis, frogi_xp_remainder FROM users WHERE id = ?', [userId]);
+      const rem = (existing?.frogi_xp_remainder || 0) + xp;
+      const earnedFrogis = Math.floor(rem / 10);
+      const nextRem = rem % 10;
       await db.run(
-        `INSERT INTO users (id, xp, level, lastMessageTimestamp, dailyVoicePoints) 
-         VALUES (?, ?, 1, 0, 0)
-         ON CONFLICT(id) DO UPDATE SET xp = xp + ?`,
-        [userId, xp, xp]
+        `INSERT INTO users (id, xp, level, lastMessageTimestamp, dailyVoicePoints, frogis, frogi_xp_remainder) 
+         VALUES (?, ?, 1, 0, 0, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           xp = xp + ?,
+           frogis = COALESCE(frogis, 0) + ?,
+           frogi_xp_remainder = ?`,
+        [userId, xp, earnedFrogis, nextRem, xp, earnedFrogis, nextRem]
       );
       await db.run('COMMIT');
+      await this.recordUserXpHistory(userId, xp, earnedFrogis);
     } catch (err) {
       await db.run('ROLLBACK');
       throw err;
@@ -1673,14 +2188,14 @@ class Database {
     });
   }
 
-  async getStatusBoardStats() {
+  async getStatusBoardStats(selectedPeriod = '24h') {
     const db = await this.dbPromise;
     const now = Date.now();
     const windows = [
-      { key: '24h', label: '24 Stunden', ms: 24 * 60 * 60 * 1000 },
-      { key: '7d', label: '1 Woche', ms: 7 * 24 * 60 * 60 * 1000 },
-      { key: '30d', label: '1 Monat', ms: 30 * 24 * 60 * 60 * 1000 },
-      { key: '90d', label: '3 Monate', ms: 90 * 24 * 60 * 60 * 1000 }
+      { key: '24h', label: '24 Stunden', ms: 24 * 60 * 60 * 1000, bucketMs: 60 * 60 * 1000 },
+      { key: '7d', label: '1 Woche', ms: 7 * 24 * 60 * 60 * 1000, bucketMs: 6 * 60 * 60 * 1000 },
+      { key: '30d', label: '1 Monat', ms: 30 * 24 * 60 * 60 * 1000, bucketMs: 24 * 60 * 60 * 1000 },
+      { key: '90d', label: '3 Monate', ms: 90 * 24 * 60 * 60 * 1000, bucketMs: 24 * 60 * 60 * 1000 }
     ];
 
     const periodStats = {};
@@ -1721,14 +2236,49 @@ class Database {
       };
     }
 
-    // Recent 24h timeline (hourly buckets)
-    const since24h = now - 24 * 60 * 60 * 1000;
-    const recentSnapshots = await db.all(
+    const activeWindow = windows.find(w => w.key === selectedPeriod) || windows[0];
+    const sincePeriod = now - activeWindow.ms;
+    const rawSnapshots = await db.all(
       'SELECT timestamp, (online_count + idle_count + dnd_count) as activeOnline, voice_count, playing_count FROM status_snapshots WHERE timestamp >= ? ORDER BY timestamp ASC',
-      [since24h]
+      [sincePeriod]
     );
 
-    return { periodStats, recentSnapshots };
+    // Aggregate snapshots into clean buckets for the selected period graph
+    const bucketMap = new Map();
+    for (const s of rawSnapshots) {
+      const bucketTs = Math.floor(s.timestamp / activeWindow.bucketMs) * activeWindow.bucketMs;
+      if (!bucketMap.has(bucketTs)) {
+        bucketMap.set(bucketTs, { ts: bucketTs, onlineSum: 0, voiceSum: 0, playSum: 0, count: 0 });
+      }
+      const b = bucketMap.get(bucketTs);
+      b.onlineSum += s.activeOnline;
+      b.voiceSum += s.voice_count;
+      b.playSum += s.playing_count;
+      b.count += 1;
+    }
+
+    const series = Array.from(bucketMap.values())
+      .sort((a, b) => a.ts - b.ts)
+      .map(b => {
+        const d = new Date(b.ts);
+        const label = activeWindow.key === '24h'
+          ? d.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' })
+          : d.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' }) +
+            (activeWindow.key === '7d' ? ' ' + d.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit' }) + 'h' : '');
+        return {
+          ts: b.ts,
+          label,
+          online: Math.round((b.onlineSum / b.count) * 10) / 10,
+          voice: Math.round((b.voiceSum / b.count) * 10) / 10,
+          playing: Math.round((b.playSum / b.count) * 10) / 10
+        };
+      });
+
+    return {
+      selectedPeriod: activeWindow.key,
+      periodStats,
+      series
+    };
   }
 
   async getUserWrapped(userId, year) {

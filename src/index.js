@@ -13,6 +13,7 @@ import { startGiveawayScheduler } from './giveaways.js';
 import { startLobbyScheduler, handleLobbyInteraction, setupThreadDeleteListener } from './lobby-system.js';
 import { checkServerStatus, getExpirationInfo } from './server-ping.js';
 import { trackCommandUsed, trackCodeRedeem, trackWeeklyClaim, trackGiveawayJoin, trackNewMember, setupPresenceGameTracker } from './wrapped.js';
+import { cleanupExpiredColorRoles } from './store.js';
 
 dotenv.config();
 
@@ -45,6 +46,8 @@ client.once('clientReady', async () => {
   startBackupScheduler(client);
   startGiveawayScheduler(client);
   console.log('Giveaway Scheduler gestartet (läuft minütlich).');
+  cleanupExpiredColorRoles(client, '1294669609349283925');
+  setInterval(() => cleanupExpiredColorRoles(client, '1294669609349283925'), 10 * 60 * 1000);
   startLobbyScheduler(client);
   console.log('Lobby & Codes Scheduler gestartet (läuft minütlich).');
   setupThreadDeleteListener(client);
@@ -773,6 +776,35 @@ client.on('interactionCreate', async (interaction) => {
       }
     }
 
+    // /gift
+    else if (commandName === 'gift') {
+      const targetUser = interaction.options.getUser('user');
+      const amount = interaction.options.getInteger('amount');
+
+      if (!targetUser || targetUser.bot) {
+        return interaction.reply({ content: '❌ Du kannst keine Frogis an Bots verschenken.', flags: MessageFlags.Ephemeral });
+      }
+      if (targetUser.id === interaction.user.id) {
+        return interaction.reply({ content: '❌ Du kannst dir nicht selbst Frogis schenken.', flags: MessageFlags.Ephemeral });
+      }
+
+      const res = await db.transferFrogisGift(interaction.user.id, targetUser.id, amount);
+      if (!res.ok) {
+        return interaction.reply({ content: `❌ ${res.error}`, flags: MessageFlags.Ephemeral });
+      }
+
+      const embed = new EmbedBuilder()
+        .setTitle('🐸 Frogi-Geschenk')
+        .setDescription(
+          `<@${interaction.user.id}> hat **${amount} Frogis** an <@${targetUser.id}> verschenkt!\n\n` +
+          `Dein Kontostand: **${res.senderFrogis.toLocaleString('de-DE')} Frogis** (noch **${res.remaining24h}** in den nächsten 24h verschenkbar).`
+        )
+        .setColor('#22c55e')
+        .setFooter({ text: '🫵 | the grid.', iconURL: 'https://my.thegridcom.org/public/logo.png' });
+
+      await interaction.reply({ embeds: [embed] });
+    }
+
     // /weekly
     else if (commandName === 'weekly') {
       const user = await db.getUser(interaction.user.id);
@@ -780,16 +812,17 @@ client.on('interactionCreate', async (interaction) => {
       const sevenDays = 7 * 24 * 60 * 60 * 1000;
       
       if (now - (user.lastWeeklyTimestamp || 0) >= sevenDays) {
-        user.xp += 100;
+        const earnedFrogis = db.applyXpAndFrogis(user, 100);
         user.lastWeeklyTimestamp = now;
         
         await checkLevelUp(client, interaction.guild, interaction.member, user);
         await db.updateUser(interaction.user.id, user);
+        await db.recordUserXpHistory(interaction.user.id, 100, earnedFrogis, now);
         await trackWeeklyClaim(interaction.user.id, 100);
 
         const embed = new EmbedBuilder()
           .setTitle('🎁 Wöchentlicher Bonus')
-          .setDescription(`Du hast deinen wöchentlichen Bonus abgeholt!\n\n**+ 100 XP** wurden dir gutgeschrieben.\nDu hast nun **${user.xp} XP**.`)
+          .setDescription(`Du hast deinen wöchentlichen Bonus abgeholt!\n\n**+ 100 XP** & **+ ${earnedFrogis} Frogis** wurden dir gutgeschrieben.\nDu hast nun **${user.xp} XP** und **${user.frogis} Frogis**.`)
           .setColor('#10b981')
           .setThumbnail(interaction.user.displayAvatarURL())
           .setFooter({
@@ -802,10 +835,15 @@ client.on('interactionCreate', async (interaction) => {
         const timeLeft = sevenDays - (now - user.lastWeeklyTimestamp);
         const days = Math.floor(timeLeft / (1000 * 60 * 60 * 24));
         const hours = Math.floor((timeLeft % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        const minutes = Math.max(1, Math.ceil((timeLeft % (1000 * 60 * 60)) / (1000 * 60)));
+
+        const waitText = (days === 0 && hours === 0)
+          ? `**${minutes} ${minutes === 1 ? 'Minute' : 'Minuten'}**`
+          : `**${days} ${days === 1 ? 'Tag' : 'Tage'} und ${hours} ${hours === 1 ? 'Stunde' : 'Stunden'}**`;
         
         const embed = new EmbedBuilder()
           .setTitle('⏳ Nicht so schnell!')
-          .setDescription(`Du hast deinen wöchentlichen Bonus bereits abgeholt.\n\nBitte warte noch **${days} Tage und ${hours} Stunden**, bevor du diesen Befehl erneut nutzen kannst.`)
+          .setDescription(`Du hast deinen wöchentlichen Bonus bereits abgeholt.\n\nBitte warte noch ${waitText}, bevor du diesen Befehl erneut nutzen kannst.`)
           .setColor('#ef4444')
           .setFooter({
             text: '🫵 | the grid.',
@@ -858,10 +896,13 @@ client.on('interactionCreate', async (interaction) => {
         ? '\n\n🎉 **Bonus aktiv!** Danke, dass du unseren Servertag verwendest. Du sammelst 50% mehr XP mit jeder Nachricht und 2x so viele in Voicechannels.'
         : '\n\n❌ **50% Bonus:** nicht aktiv (adoptiere unseren Servertag um mehr XP zu sammeln)';
 
+      const cosmetics = await db.getUserCosmetics(interaction.user.id);
+      const quoteLine = cosmetics.statusQuote ? `> *„${cosmetics.statusQuote}“*\n\n` : '';
+
       const embed = new EmbedBuilder()
         .setTitle(`XP Profil von ${interaction.user.username}`)
-        .setDescription(`**Aktuelles Level:** ${currentRole}\n**Nächstes Level:** ${nextLevelText}\n\n**Erfahrungspunkte:** ${xp} XP\n**Server Rank:** #${rank}\n\n**Fortschritt zum nächsten Level:**\n${progressBar}${bonusText}\n\n[Für das öffentliche Leaderboard besuche unser Web-Dashboard!](https://my.thegridcom.org/leaderboard)`)
-        .setColor('#FFA500')
+        .setDescription(`${quoteLine}**Aktuelles Level:** ${currentRole}\n**Nächstes Level:** ${nextLevelText}\n\n**Erfahrungspunkte:** ${xp} XP\n**Server Rank:** #${rank}\n\n**Fortschritt zum nächsten Level:**\n${progressBar}${bonusText}\n\n[Für das öffentliche Leaderboard besuche unser Web-Dashboard!](https://my.thegridcom.org/leaderboard)`)
+        .setColor(cosmetics.activeAccent || '#FFA500')
         .setThumbnail(interaction.user.displayAvatarURL())
         .setFooter({
           text: '🫵 | the grid.',

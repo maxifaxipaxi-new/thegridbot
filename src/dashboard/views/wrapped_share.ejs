@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><%= shareCard ? `${shareCard.displayName} – the grid. Wrapped ${shareCard.year}` : 'Wrapped nicht gefunden - the grid.' %></title>
+    <title><%= shareCard ? `${shareCard.displayName} – the grid. Recap ${shareCard.year}` : 'Recap nicht gefunden - the grid.' %></title>
     <% if (shareCard) { %>
-        <meta property="og:title" content="<%= shareCard.displayName %> – the grid. Wrapped <%= shareCard.year %>">
+        <meta property="og:title" content="<%= shareCard.displayName %> – the grid. Recap <%= shareCard.year %>">
         <meta property="og:description" content="<%= shareCard.persona.title %> · Level <%= shareCard.level %> · <%= shareCard.totalXp.toLocaleString('de-DE') %> XP · <%= shareCard.voiceFormatted %> im Voice">
         <meta property="og:url" content="<%= shareUrl %>">
     <% } %>
@@ -15,7 +15,7 @@
         :root {
             --bg-color: #0b0f17;
             --surface-color: #131a26;
-            --accent-color: #f97316;
+            --accent-color: <%= locals.userAccent || '#f97316' %>;
             --border-color: rgba(255, 255, 255, 0.08);
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
@@ -83,8 +83,8 @@
                 <img src="/public/logo.png" alt="the grid.">
                 <span>the <span>grid.</span></span>
             </a>
-            <a href="<%= user ? '/wrapped' : '/' %>" class="nav-link">
-                <%= user ? 'Mein Wrapped' : 'Zum Portal' %>
+            <a href="<%= user ? '/recap' : '/' %>" class="nav-link">
+                <%= user ? 'Mein Recap' : 'Zum Portal' %>
             </a>
         </div>
 
@@ -92,7 +92,7 @@
             <%- include('partials/wrapped_share_card', { shareCard, allowCreateShare: false, shareUrl }) %>
         <% } else { %>
             <div class="not-found">
-                <h2 style="font-size: 18px; margin-bottom: 8px;">Wrapped-Karte nicht gefunden</h2>
+                <h2 style="font-size: 18px; margin-bottom: 8px;">Recap-Karte nicht gefunden</h2>
                 <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 18px;">Dieser Share-Link existiert nicht mehr oder die Daten wurden gelöscht.</p>
                 <a href="/" class="nav-link">Zur Startseite</a>
             </div>

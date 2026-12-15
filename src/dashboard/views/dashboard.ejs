@@ -42,30 +42,6 @@
                 </div>
             </div>
 
-            <% if (user.isOwner || user.isAdmin) { %>
-                <div class="panel" style="border-left: 4px solid #a855f7;">
-                    <h2><i class="fa-solid fa-wand-magic-sparkles" style="color: #a855f7;"></i> the grid. Wrapped Freischaltung</h2>
-                    <p>
-                        Aktueller Status:
-                        <% if (locals.wrappedEnabled) { %>
-                            <strong style="color: var(--success);">Freigeschaltet (für alle User sichtbar)</strong>
-                        <% } else { %>
-                            <strong style="color: var(--text-muted);">Deaktiviert (Standard – nur Team-Vorschau möglich)</strong>
-                        <% } %>
-                    </p>
-                    <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
-                        <form action="/dashboard/wrapped/toggle" method="POST" style="margin: 0;">
-                            <% if (locals.wrappedEnabled) { %>
-                                <button type="submit" class="btn btn-danger"><i class="fa-solid fa-eye-slash"></i> Wrapped für User verbergen</button>
-                            <% } else { %>
-                                <button type="submit" class="btn btn-success"><i class="fa-solid fa-eye"></i> Wrapped für alle freischalten</button>
-                            <% } %>
-                        </form>
-                        <a href="/wrapped" class="btn btn-outline"><i class="fa-solid fa-arrow-up-right-from-square"></i> Wrapped Vorschau öffnen</a>
-                    </div>
-                </div>
-            <% } %>
-
             <% if (user.isOwner) { %>
                 <div class="panel" style="border-left: 4px solid var(--danger);">
                     <h2><i class="fa-solid fa-power-off" style="color: var(--danger);"></i> Bot Power Management</h2>

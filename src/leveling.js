@@ -58,19 +58,22 @@ export function setupLeveling(client) {
                 user.dailyVoiceReset = today;
               }
 
-              if (user.dailyVoicePoints < DAILY_VOICE_MAX) {
+              const hasXpBoost = await db.hasActiveXpBoost(memberId);
+              const voiceCap = hasXpBoost ? DAILY_VOICE_MAX * 2 : DAILY_VOICE_MAX;
+              if (user.dailyVoicePoints < voiceCap) {
                 const hasTag = await checkGridBoost(client, memberId);
                 user.hasBonus = hasTag ? 1 : 0;
                 
-                const xpPerMin = hasTag ? 2 : 1;
+                const xpPerMin = (hasTag ? 2 : 1) * (hasXpBoost ? 2 : 1);
                 
-                const xpToAdd = Math.min(xpPerMin, DAILY_VOICE_MAX - user.dailyVoicePoints);
+                const xpToAdd = Math.min(xpPerMin, voiceCap - user.dailyVoicePoints);
                 if (xpToAdd > 0) {
-                  user.xp += xpToAdd; 
+                  const earnedFrogis = db.applyXpAndFrogis(user, xpToAdd);
                   user.dailyVoicePoints += xpToAdd;
                   user.lastMessageTimestamp = now; // update activity
                   await checkLevelUp(client, guild, member, user);
                   await db.updateUser(memberId, user);
+                  await db.recordUserXpHistory(memberId, xpToAdd, earnedFrogis, now);
                   xpAddedThisMinute = xpToAdd;
                 }
               }
@@ -107,12 +110,16 @@ export async function handleMessageXP(message) {
     if (hasTag) {
       xpToAdd = Math.floor(xpToAdd * 1.5);
     }
+    if (await db.hasActiveXpBoost(userId)) {
+      xpToAdd *= 2;
+    }
     
-    user.xp += xpToAdd;
+    const earnedFrogis = db.applyXpAndFrogis(user, xpToAdd);
     user.lastMessageTimestamp = now;
     
     await checkLevelUp(message.client, message.guild, message.member, user);
     await db.updateUser(userId, user);
+    await db.recordUserXpHistory(userId, xpToAdd, earnedFrogis, now);
     await trackChatXP(userId, xpToAdd);
   }
   await trackChatMessage(userId, messageHasBonus);

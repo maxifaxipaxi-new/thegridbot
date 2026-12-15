@@ -17,6 +17,10 @@
             <i class="fa-solid fa-signal"></i>
             <span>Live-Status-Board</span>
         </a>
+        <a href="/management/recap" class="nav-item <%= (locals.currentPath === '/management/recap' || locals.currentPath === '/management/wrapped') ? 'active' : '' %>">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <span>Recap</span>
+        </a>
         <a href="/dashboard/announcements" class="nav-item <%= locals.currentPath === '/dashboard/announcements' ? 'active' : '' %>">
             <i class="fa-solid fa-bullhorn"></i>
             <span>Announcements</span>

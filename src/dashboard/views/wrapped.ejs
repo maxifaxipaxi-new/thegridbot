@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>the grid. Wrapped <%= wrapped.year %></title>
+    <title>the grid. Recap <%= wrapped.year %></title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -11,7 +11,7 @@
             --bg-color: #0b0f17;
             --surface-color: #131a26;
             --surface-subtle: rgba(255, 255, 255, 0.03);
-            --accent-color: #f97316;
+            --accent-color: <%= locals.userAccent || '#f97316' %>;
             --border-color: rgba(255, 255, 255, 0.08);
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
@@ -234,6 +234,118 @@
 
         .empty-text { font-size: 13px; color: var(--text-muted); }
 
+        .story-card {
+            background: var(--surface-color);
+            border: 1px solid rgba(249, 115, 22, 0.32);
+            border-radius: 16px;
+            padding: 20px 22px 18px;
+            margin-bottom: 20px;
+            position: relative;
+        }
+        .story-progress {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 18px;
+        }
+        .story-seg {
+            flex: 1;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.12);
+            cursor: pointer;
+            transition: background 0.2s ease;
+            border: none;
+            padding: 0;
+        }
+        .story-seg.seen { background: rgba(249, 115, 22, 0.45); }
+        .story-seg.active { background: var(--accent-color); }
+        .story-slide {
+            display: none;
+            min-height: 150px;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .story-slide.active {
+            display: flex;
+            animation: storyFadeIn 0.22s ease;
+        }
+        @keyframes storyFadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .story-kicker {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--accent-color);
+            margin-bottom: 8px;
+        }
+        .story-headline {
+            font-size: 26px;
+            font-weight: 800;
+            line-height: 1.2;
+            margin-bottom: 8px;
+        }
+        .story-headline span { color: var(--accent-color); }
+        .story-sub {
+            font-size: 13.5px;
+            color: var(--text-muted);
+            line-height: 1.55;
+            max-width: 680px;
+        }
+        .story-share-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            margin-top: 12px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(249, 115, 22, 0.14);
+            border: 1px solid rgba(249, 115, 22, 0.35);
+            color: #fdba74;
+            font-size: 12.5px;
+            font-weight: 700;
+            width: fit-content;
+        }
+        .story-controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 16px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border-color);
+        }
+        .story-counter {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .story-nav-btns {
+            display: flex;
+            gap: 8px;
+        }
+        .story-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-color);
+            color: var(--text-main);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .story-btn:hover { border-color: var(--accent-color); color: var(--accent-color); }
+        .story-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+        .story-btn-next {
+            background: var(--accent-color);
+            border-color: var(--accent-color);
+            color: #fff;
+        }
+        .story-btn-next:hover { background: #ea580c; color: #fff; }
+
         footer {
             padding: 20px;
             text-align: center;
@@ -258,7 +370,7 @@
                 <% if (user) { %>
                     <a href="/dashboard" class="nav-link">Übersicht</a>
                 <% } %>
-                <a href="/wrapped" class="nav-link active">Wrapped</a>
+                <a href="/recap" class="nav-link active">Recap</a>
                 <a href="/leaderboard" class="nav-link">Leaderboard</a>
                 <a href="/server" class="nav-link">Gameserver</a>
             </div>
@@ -276,31 +388,116 @@
     <main class="container">
         <% if (!wrappedEnabled && canAccessAdmin) { %>
             <div class="preview-banner">
-                Vorschau-Modus: Wrapped ist aktuell für normale User noch nicht freigeschaltet. Du kannst es im Admin Dashboard aktivieren.
+                Vorschau-Modus: Recap ist aktuell für normale User noch nicht freigeschaltet. Du kannst es im Admin Dashboard aktivieren.
             </div>
         <% } %>
 
         <% if (new Date().getFullYear() < 2027) { %>
             <div class="preview-banner">
-                Das erste offizielle the grid. Wrapped erscheint 2027 – alle Aktivitäten, Voice-Zeiten, Online-Zeiten und gespielten Spiele werden bereits live protokolliert!
+                Das erste offizielle the grid. Recap erscheint 2027 – alle Aktivitäten, Voice-Zeiten, Online-Zeiten, Blackjack-Runden und gespielten Spiele werden bereits live protokolliert!
             </div>
         <% } %>
 
         <header class="page-head">
             <div>
-                <h1>the grid. <span>Wrapped <%= wrapped.year %></span></h1>
+                <h1>the grid. <span>Recap <%= wrapped.year %></span></h1>
                 <p style="font-size: 14px; color: var(--text-muted); margin-top: 4px;">Jahresrückblick unserer Community</p>
             </div>
             <div class="year-tabs">
                 <% wrapped.availableYears.forEach(y => { %>
-                    <a href="/wrapped/<%= y %>" class="year-tab <%= y === wrapped.year ? 'active' : '' %>"><%= y %></a>
+                    <a href="/recap/<%= y %>" class="year-tab <%= y === wrapped.year ? 'active' : '' %>"><%= y %></a>
                 <% }) %>
             </div>
         </header>
 
+        <% const c = wrapped.community; %>
         <% if (user && wrapped.personal) { %>
             <% const p = wrapped.personal; %>
             <div class="section-heading">Dein Rückblick</div>
+
+            <section class="story-card" id="recap-story-card" aria-label="Interaktiver Recap">
+                <div class="story-progress" id="story-progress"></div>
+
+                <div class="story-slide active">
+                    <div class="story-kicker">Dein Jahr <%= wrapped.year %></div>
+                    <div class="story-headline"><%= p.persona.emoji %> <span><%= p.persona.title %></span></div>
+                    <p class="story-sub">
+                        <%= p.persona.desc %>
+                        <% if (p.yearRank) { %>
+                            Du stehst auf <strong>Rang #<%= p.yearRank %></strong> von <%= p.totalRankedUsers %> aktiven Mitgliedern in <%= wrapped.year %>.
+                        <% } %>
+                    </p>
+                </div>
+
+                <div class="story-slide">
+                    <div class="story-kicker">Gemeinsame Voice-Zeit</div>
+                    <div class="story-headline"><span><%= c.totalVoiceFormatted %></span> zusammen im Voice</div>
+                    <p class="story-sub">
+                        Die gesamte Community hat in <%= wrapped.year %> <strong><%= c.totalVoiceFormatted %></strong> im Voice verbracht – davon gehen <strong><%= p.voiceFormatted %></strong> auf dein Konto!
+                    </p>
+                    <div class="story-share-pill">
+                        <i class="fa-solid fa-headphones"></i> Dein Anteil: <%= p.voiceSharePct %>
+                    </div>
+                </div>
+
+                <div class="story-slide">
+                    <div class="story-kicker">XP &amp; Fortschritt</div>
+                    <div class="story-headline"><span><%= p.totalXp.toLocaleString('de-DE') %> XP</span> gesammelt</div>
+                    <p class="story-sub">
+                        Insgesamt wurden auf the grid. <strong><%= c.totalXp.toLocaleString('de-DE') %> XP</strong> erarbeitet. Jeder Chat und jede Minute im Voice hat dich weitergebracht.
+                    </p>
+                    <div class="story-share-pill">
+                        <i class="fa-solid fa-star"></i> Dein XP-Anteil: <%= p.xpSharePct %>
+                    </div>
+                </div>
+
+                <div class="story-slide">
+                    <div class="story-kicker">Chat &amp; Timing</div>
+                    <div class="story-headline"><span><%= p.messagesCount.toLocaleString('de-DE') %></span> Nachrichten</div>
+                    <p class="story-sub">
+                        Zusammen mit der Community wurden <strong><%= c.totalMessages.toLocaleString('de-DE') %></strong> Nachrichten geschrieben.
+                        Dein aktivster Monat war <strong><%= p.peakMonth %></strong>, am liebsten um <strong><%= p.peakHour %></strong>.
+                    </p>
+                    <div class="story-share-pill">
+                        <i class="fa-solid fa-comment"></i> Nachrichten-Anteil: <%= p.messagesSharePct %>
+                    </div>
+                </div>
+
+                <div class="story-slide">
+                    <div class="story-kicker">Games &amp; Play</div>
+                    <div class="story-headline">
+                        <% if (p.topGame) { %>
+                            Top-Spiel: <span><%= p.topGame %></span>
+                        <% } else if (p.blackjackGames > 0) { %>
+                            <span><%= p.blackjackGames %></span> Blackjack-Runden
+                        <% } else { %>
+                            Bereit für <span>neue Runden</span>
+                        <% } %>
+                    </div>
+                    <p class="story-sub">
+                        <% if (p.totalPlayMinutes > 0) { %>
+                            Erfasste Spielzeit: <strong><%= p.totalPlayFormatted %></strong> über <%= p.games.length %> Spiele.
+                        <% } else { %>
+                            Sobald du auf Discord ein Spiel startest, zählt deine Spielzeit direkt fürs Recap.
+                        <% } %>
+                        <% if (p.blackjackGames > 0) { %>
+                            Im Blackjack hast du <strong><%= p.blackjackWins %> Siege</strong> geholt (<%= p.blackjackNetFrogis >= 0 ? '+' : '' %><%= p.blackjackNetFrogis.toLocaleString('de-DE') %> Frogis).
+                        <% } %>
+                    </p>
+                </div>
+
+                <div class="story-controls">
+                    <span class="story-counter" id="story-counter">1 / 5</span>
+                    <div class="story-nav-btns">
+                        <button type="button" class="story-btn" id="story-prev" onclick="moveStory(-1)" title="Zurück" aria-label="Vorherige Karte">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <button type="button" class="story-btn story-btn-next" id="story-next" onclick="moveStory(1)" title="Weiter" aria-label="Nächste Karte">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </section>
 
             <% if (locals.shareCard) { %>
                 <div style="margin-bottom: 20px;">
@@ -343,6 +540,13 @@
                     <div class="stat-val"><%= p.totalPlayFormatted %></div>
                     <div class="stat-sub"><%= p.games.length %> erfasste Spiele</div>
                 </div>
+                <% if (p.blackjackGames > 0) { %>
+                    <div class="stat-card">
+                        <div class="stat-label">Blackjack</div>
+                        <div class="stat-val"><%= p.blackjackGames %> Spiele</div>
+                        <div class="stat-sub"><%= p.blackjackWins %> Siege · <%= p.blackjackNetFrogis >= 0 ? '+' : '' %><%= p.blackjackNetFrogis.toLocaleString('de-DE') %> Frogis</div>
+                    </div>
+                <% } %>
             </div>
 
             <div class="grid-2">
@@ -382,7 +586,6 @@
             </div>
         <% } %>
 
-        <% const c = wrapped.community; %>
         <div class="section-heading">Community <%= wrapped.year %></div>
 
         <div class="stats-grid">
@@ -499,5 +702,50 @@
         <a href="/datenschutz">Datenschutz</a>
         <a href="/tos">Nutzungsbedingungen</a>
     </footer>
+
+    <script>
+        (function initRecapStory() {
+            const card = document.getElementById('recap-story-card');
+            if (!card) return;
+            const slides = Array.from(card.querySelectorAll('.story-slide'));
+            const progress = document.getElementById('story-progress');
+            const counter = document.getElementById('story-counter');
+            const prevBtn = document.getElementById('story-prev');
+            const nextBtn = document.getElementById('story-next');
+            let idx = 0;
+
+            slides.forEach((_, i) => {
+                const seg = document.createElement('button');
+                seg.type = 'button';
+                seg.className = 'story-seg';
+                seg.setAttribute('aria-label', `Karte ${i + 1}`);
+                seg.addEventListener('click', () => showSlide(i));
+                progress.appendChild(seg);
+            });
+
+            function showSlide(nextIdx) {
+                idx = Math.max(0, Math.min(slides.length - 1, nextIdx));
+                slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+                Array.from(progress.children).forEach((seg, i) => {
+                    seg.classList.toggle('active', i === idx);
+                    seg.classList.toggle('seen', i < idx);
+                });
+                counter.textContent = `${idx + 1} / ${slides.length}`;
+                prevBtn.disabled = idx === 0;
+                nextBtn.disabled = idx === slides.length - 1;
+            }
+
+            window.moveStory = function (delta) {
+                showSlide(idx + delta);
+            };
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowRight') showSlide(idx + 1);
+                if (e.key === 'ArrowLeft') showSlide(idx - 1);
+            });
+
+            showSlide(0);
+        })();
+    </script>
 </body>
 </html>

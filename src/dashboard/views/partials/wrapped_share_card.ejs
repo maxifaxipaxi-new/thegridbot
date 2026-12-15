@@ -176,12 +176,15 @@
             </div>
             <div class="share-brand">
                 <div class="share-brand-title">the <span>grid.</span></div>
-                <div class="share-brand-year">WRAPPED <%= shareCard.year %></div>
+                <div class="share-brand-year">RECAP <%= shareCard.year %></div>
             </div>
         </div>
 
         <div class="share-meta-row">
             <span class="share-tag"><%= shareCard.persona.emoji %> <%= shareCard.persona.title %></span>
+            <% if (shareCard.customTitle) { %>
+                <span class="share-tag"><%= shareCard.customTitle %></span>
+            <% } %>
             <span>Level <%= shareCard.level %></span>
             <% if (shareCard.yearRank) { %>
                 <span>· Rang #<%= shareCard.yearRank %></span>
@@ -191,7 +194,7 @@
         <div class="share-stats">
             <div class="share-stat">
                 <div class="share-stat-label">XP (<%= shareCard.year %>)</div>
-                <div class="share-stat-val" style="color: #f97316;"><%= shareCard.totalXp.toLocaleString('de-DE') %></div>
+                <div class="share-stat-val" style="color: <%= shareCard.customAccent || '#f97316' %>;"><%= shareCard.totalXp.toLocaleString('de-DE') %></div>
             </div>
             <div class="share-stat">
                 <div class="share-stat-label">Voice-Zeit</div>
@@ -214,17 +217,17 @@
     </div>
 
     <div class="share-actions">
-        <button type="button" class="share-btn share-btn-primary" onclick="exportWrappedTilePng()">
-            <i class="fa-solid fa-download"></i> Als Bild speichern
+        <button type="button" class="share-btn share-btn-primary" onclick="exportWrappedTilePng()" title="Als Bild herunterladen" aria-label="Als Bild herunterladen">
+            <i class="fa-solid fa-download"></i>
         </button>
 
         <% if (locals.allowCreateShare) { %>
-            <button type="button" class="share-btn" id="btn-create-share" onclick="createOrCopyShareLink()">
-                <i class="fa-solid fa-link"></i> <span id="share-btn-label"><%= locals.existingShare ? 'Link kopieren' : 'Teilen-Link erstellen' %></span>
+            <button type="button" class="share-btn" id="btn-create-share" onclick="createOrCopyShareLink()" title="<%= locals.existingShare ? 'Link kopieren' : 'Teilen-Link erstellen' %>" aria-label="Teilen-Link">
+                <i class="fa-solid fa-link"></i>
             </button>
         <% } else if (locals.shareUrl) { %>
-            <button type="button" class="share-btn" onclick="copyShareUrl('<%= shareUrl %>', this)">
-                <i class="fa-solid fa-link"></i> Link kopieren
+            <button type="button" class="share-btn" onclick="copyShareUrl('<%= shareUrl %>', this)" title="Link kopieren" aria-label="Link kopieren">
+                <i class="fa-solid fa-link"></i>
             </button>
         <% } %>
     </div>
@@ -250,7 +253,8 @@
         messagesCount: shareCard.messagesCount.toLocaleString('de-DE'),
         fourthLabel: shareCard.topGame ? 'Top-Spiel' : 'Spielzeit',
         fourthVal: shareCard.topGame ? shareCard.topGame : shareCard.totalPlayFormatted,
-        persona: `${shareCard.persona.emoji} ${shareCard.persona.title}`,
+        persona: shareCard.customTitle ? `${shareCard.customTitle} · ${shareCard.persona.title}` : `${shareCard.persona.emoji} ${shareCard.persona.title}`,
+        accent: shareCard.customAccent || '#f97316',
         footerLeft: shareCard.peakMonth ? `Aktivster Monat: ${shareCard.peakMonth}` : 'Community Jahresrückblick'
     }) %>;
 
@@ -259,7 +263,7 @@
             await navigator.clipboard.writeText(url);
             if (btn) {
                 const orig = btn.innerHTML;
-                btn.innerHTML = '<i class="fa-solid fa-check"></i> Kopiert!';
+                btn.innerHTML = '<i class="fa-solid fa-check"></i>';
                 setTimeout(() => { btn.innerHTML = orig; }, 2000);
             }
         } catch (e) {}
@@ -268,7 +272,6 @@
     async function createOrCopyShareLink() {
         const input = document.getElementById('share-link-input');
         const box = document.getElementById('share-link-box');
-        const label = document.getElementById('share-btn-label');
         const openLink = document.getElementById('share-link-open');
 
         if (input && input.value) {
@@ -277,7 +280,7 @@
         }
 
         try {
-            const res = await fetch('/api/wrapped/share', {
+            const res = await fetch('/api/recap/share', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ year: WRAPPED_TILE_DATA.year })
@@ -287,7 +290,6 @@
                 input.value = data.shareUrl;
                 openLink.href = data.shareUrl;
                 box.style.display = 'flex';
-                label.textContent = 'Link kopieren';
                 await copyShareUrl(data.shareUrl, document.getElementById('btn-create-share'));
             }
         } catch (err) {
@@ -340,11 +342,11 @@
         ctx.fillStyle = '#131a26';
         ctx.fill();
 
-        // Top orange accent stripe
+        // Top accent stripe
         ctx.save();
         drawRoundRect(ctx, 0, 0, W, H, 16);
         ctx.clip();
-        ctx.fillStyle = '#f97316';
+        ctx.fillStyle = d.accent || '#f97316';
         ctx.fillRect(0, 0, W, 3);
         ctx.restore();
 
@@ -392,7 +394,7 @@
         ctx.fillText('the ', W - 22 - gridW, 41);
         ctx.fillStyle = '#94a3b8';
         ctx.font = '600 11px Inter, -apple-system, sans-serif';
-        ctx.fillText(`WRAPPED ${d.year}`, W - 22, 57);
+        ctx.fillText(`RECAP ${d.year}`, W - 22, 57);
         ctx.textAlign = 'left';
 
         // Persona badge + level/rank
@@ -452,7 +454,7 @@
         ctx.fillText('my.thegridcom.org', W - 22, H - 18);
 
         const link = document.createElement('a');
-        link.download = `the-grid-wrapped-${d.year}.png`;
+        link.download = `the-grid-recap-${d.year}.png`;
         link.href = canvas.toDataURL('image/png');
         link.click();
     }

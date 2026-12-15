@@ -12,7 +12,7 @@
             --surface-color: #131a26;
             --surface-hover: #182130;
             --surface-subtle: rgba(255, 255, 255, 0.03);
-            --accent-color: #f97316;
+            --accent-color: <%= locals.cosmetics?.activeAccent || '#f97316' %>;
             --border-color: rgba(255, 255, 255, 0.08);
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
@@ -189,11 +189,14 @@
 
         .stats-row {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(4, 1fr);
             gap: 14px;
             margin-bottom: 16px;
         }
-        @media (max-width: 720px) {
+        @media (max-width: 860px) {
+            .stats-row { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 520px) {
             .stats-row { grid-template-columns: 1fr; }
         }
 
@@ -425,6 +428,65 @@
         }
         .btn-danger:hover { background: var(--danger); color: #fff; }
 
+        .chart-toggle-group {
+            display: inline-flex;
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 3px;
+            gap: 3px;
+        }
+        .chart-toggle-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .chart-toggle-btn.active {
+            background: var(--surface-color);
+            color: var(--text-main);
+            border: 1px solid var(--border-color);
+        }
+        .chart-canvas-wrap {
+            position: relative;
+            width: 100%;
+            height: 180px;
+        }
+        .chart-canvas-wrap canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .chart-empty {
+            height: 140px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 13px;
+            border: 1px dashed var(--border-color);
+            border-radius: 10px;
+            padding: 16px;
+        }
+        .stat-sub-link {
+            color: var(--accent-color);
+            text-decoration: none;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .stat-sub-link:hover { text-decoration: underline; }
+
         footer {
             padding: 18px 20px;
             text-align: center;
@@ -447,7 +509,7 @@
             <div class="nav-links">
                 <a href="/dashboard" class="nav-link active"><i class="fa-solid fa-house"></i> Übersicht</a>
                 <% if (wrappedEnabled) { %>
-                    <a href="/wrapped" class="nav-link"><i class="fa-solid fa-wand-magic-sparkles"></i> Wrapped</a>
+                    <a href="/recap" class="nav-link"><i class="fa-solid fa-wand-magic-sparkles"></i> Recap</a>
                 <% } %>
                 <a href="/leaderboard" class="nav-link"><i class="fa-solid fa-trophy"></i> Leaderboard</a>
                 <a href="/server" class="nav-link"><i class="fa-solid fa-server"></i> Gameserver</a>
@@ -480,10 +542,18 @@
                 <div>
                     <div class="profile-title"><%= user.global_name || user.username %></div>
                     <div class="profile-handle">@<%= user.username %></div>
+                    <% if (locals.cosmetics?.statusQuote) { %>
+                        <div style="font-size: 12.5px; color: var(--accent-color); margin-top: 4px; font-style: italic;">
+                            „<%= cosmetics.statusQuote %>“
+                        </div>
+                    <% } %>
                 </div>
             </div>
 
             <div class="profile-chips">
+                <% if (locals.activeTitleObj) { %>
+                    <span class="chip chip-orange"><%= activeTitleObj.emoji %> <%= activeTitleObj.label %></span>
+                <% } %>
                 <span class="chip <%= inGuild ? 'chip-green' : '' %>">
                     <i class="fa-brands fa-discord"></i>
                     <%= inGuild ? 'Mitglied' : 'Nicht auf Server' %>
@@ -517,14 +587,38 @@
             </div>
 
             <div class="stat-card">
-                <div class="stat-icon stat-icon-green"><i class="fa-solid fa-gift"></i></div>
+                <div class="stat-icon stat-icon-green"><i class="fa-solid fa-frog"></i></div>
                 <div>
+                    <div class="stat-label">Frogis</div>
+                    <div class="stat-value"><%= (frogis || 0).toLocaleString('de-DE') %></div>
+                    <div class="stat-sub" style="display: flex; align-items: center; gap: 12px; margin-top: 3px;">
+                        <a href="/play" class="stat-sub-link" title="Blackjack spielen" aria-label="Blackjack spielen">
+                            <i class="fa-solid fa-dice"></i>
+                        </a>
+                        <a href="/store" class="stat-sub-link" title="Frogi Store" aria-label="Frogi Store">
+                            <i class="fa-solid fa-bag-shopping"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon stat-icon-green"><i class="fa-solid fa-gift"></i></div>
+                <div style="flex: 1; min-width: 0;">
                     <div class="stat-label">Weekly</div>
                     <div class="stat-value" style="color: <%= weeklyClaimable ? '#86efac' : 'var(--text-main)' %>;">
                         <%= weeklyClaimable ? 'Bereit' : 'Abgeholt' %>
                     </div>
                     <div class="stat-sub">
-                        <%= weeklyClaimable ? '/weekly im Discord' : weeklyNextText.replace('Wieder verfügbar in ', '') %>
+                        <% if (weeklyClaimable) { %>
+                            <form action="/dashboard/weekly" method="POST" style="margin-top: 4px;">
+                                <button type="submit" title="+100 XP abholen" style="background: rgba(34,197,94,0.18); border: 1px solid rgba(34,197,94,0.4); color: #86efac; padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 5px;">
+                                    <i class="fa-solid fa-gift"></i> +100
+                                </button>
+                            </form>
+                        <% } else { %>
+                            <%= weeklyNextText.replace('Wieder verfügbar in ', '') %>
+                        <% } %>
                     </div>
                 </div>
             </div>
@@ -557,16 +651,39 @@
             <% } %>
         </section>
 
+        <section class="section-card">
+            <div class="section-head">
+                <span class="section-title"><i class="fa-solid fa-chart-line"></i> Verlauf</span>
+                <div class="chart-toggle-group" role="tablist" aria-label="Verlauf umschalten">
+                    <button type="button" class="chart-toggle-btn active" id="btn-chart-xp" onclick="setHistoryMetric('xp')">
+                        <i class="fa-solid fa-star"></i> XP
+                    </button>
+                    <button type="button" class="chart-toggle-btn" id="btn-chart-frogis" onclick="setHistoryMetric('frogis')">
+                        <i class="fa-solid fa-frog"></i> Frogis
+                    </button>
+                </div>
+            </div>
+            <% if (xpHistory && xpHistory.length > 0) { %>
+                <div class="chart-canvas-wrap">
+                    <canvas id="user-xp-chart"></canvas>
+                </div>
+            <% } else { %>
+                <div class="chart-empty">
+                    Verlauf wird ab heute aufgezeichnet – sammle XP im Chat oder Voice.
+                </div>
+            <% } %>
+        </section>
+
         <% if (wrappedEnabled && wrapped) { %>
             <section class="wrapped-row">
                 <div class="wrapped-left">
                     <div class="stat-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
                     <div>
-                        <div style="font-size: 15px; font-weight: 700;">the grid. Wrapped <%= wrapped.year %></div>
+                        <div style="font-size: 15px; font-weight: 700;">the grid. Recap <%= wrapped.year %></div>
                         <div style="font-size: 12px; color: var(--text-muted);">Dein Jahresrückblick ist verfügbar</div>
                     </div>
                 </div>
-                <a href="/wrapped" class="btn-primary">Öffnen <i class="fa-solid fa-arrow-right"></i></a>
+                <a href="/recap" class="btn-primary" title="Recap öffnen" aria-label="Recap öffnen"><i class="fa-solid fa-arrow-right"></i></a>
             </section>
         <% } %>
 
@@ -577,8 +694,8 @@
             </summary>
 
             <div class="data-grid">
-                <div class="data-item"><span><i class="fa-solid fa-star"></i> XP &amp; Level</span><strong><%= dataSummary.hasUserRecord ? `${dataSummary.xp} XP` : '0' %></strong></div>
-                <div class="data-item"><span><i class="fa-solid fa-wand-magic-sparkles"></i> Wrapped</span><strong><%= dataSummary.wrappedYears %></strong></div>
+                <div class="data-item"><span><i class="fa-solid fa-star"></i> XP &amp; Frogis</span><strong><%= dataSummary.hasUserRecord ? `${dataSummary.xp} XP · ${frogis} Frogis` : '0' %></strong></div>
+                <div class="data-item"><span><i class="fa-solid fa-wand-magic-sparkles"></i> Recap</span><strong><%= dataSummary.wrappedYears %></strong></div>
                 <div class="data-item"><span><i class="fa-solid fa-key"></i> Codes</span><strong><%= dataSummary.redeemCodes %></strong></div>
                 <div class="data-item"><span><i class="fa-solid fa-gift"></i> Giveaways</span><strong><%= dataSummary.giveawayEntries %></strong></div>
                 <div class="data-item"><span><i class="fa-solid fa-bell"></i> Alerts</span><strong><%= dataSummary.lobbyAlerts %></strong></div>
@@ -587,7 +704,7 @@
 
             <form action="/dashboard/delete-data" method="POST" class="delete-form" onsubmit="return confirm('Alle gespeicherten Daten unwiderruflich löschen?');">
                 <input type="text" name="confirm" class="form-input" placeholder="LÖSCHEN eingeben" required autocomplete="off">
-                <button type="submit" class="btn-danger"><i class="fa-solid fa-trash"></i> Alle Daten löschen</button>
+                <button type="submit" class="btn-danger" title="Alle Daten löschen" aria-label="Alle Daten löschen"><i class="fa-solid fa-trash"></i></button>
             </form>
         </details>
     </main>
@@ -597,5 +714,132 @@
         <a href="/datenschutz">Datenschutz</a>
         <a href="/tos">Nutzungsbedingungen</a>
     </footer>
+
+    <script>
+        const XP_HISTORY = <%- JSON.stringify(xpHistory || []) %>;
+        let currentMetric = 'xp';
+
+        function setHistoryMetric(metric) {
+            currentMetric = metric;
+            const btnXp = document.getElementById('btn-chart-xp');
+            const btnFrogis = document.getElementById('btn-chart-frogis');
+            if (btnXp) btnXp.classList.toggle('active', metric === 'xp');
+            if (btnFrogis) btnFrogis.classList.toggle('active', metric === 'frogis');
+            drawXpHistoryChart();
+        }
+
+        function drawXpHistoryChart() {
+            const canvas = document.getElementById('user-xp-chart');
+            if (!canvas || !XP_HISTORY.length) return;
+
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const width = Math.max(280, rect.width);
+            const height = 180;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+            ctx.clearRect(0, 0, width, height);
+
+            const values = XP_HISTORY.map(item => Number(item[currentMetric]) || 0);
+            const dataMax = Math.max(...values);
+            const dataMin = Math.min(...values);
+            const range = dataMax - dataMin;
+            const pad = range === 0
+                ? Math.max(10, Math.round(dataMax * 0.005))
+                : Math.max(1, Math.ceil(range * 0.25));
+            const minVal = Math.max(0, dataMin - pad);
+            const maxVal = dataMax + pad;
+            const span = Math.max(1, maxVal - minVal);
+            const accentHex = getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim() || '#f97316';
+            const color = currentMetric === 'frogis' ? '#22c55e' : accentHex;
+            const fillColor = currentMetric === 'frogis' ? 'rgba(34, 197, 94, 0.16)' : (accentHex + '29');
+
+            const padLeft = 58;
+            const padRight = 18;
+            const padTop = 22;
+            const padBottom = 26;
+            const plotW = width - padLeft - padRight;
+            const plotH = height - padTop - padBottom;
+            const valToY = (v) => padTop + plotH - ((v - minVal) / span) * plotH;
+            const bottomY = padTop + plotH;
+
+            // Grid lines
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+            ctx.lineWidth = 1;
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '500 11px Inter, sans-serif';
+            ctx.textAlign = 'right';
+            for (let i = 0; i <= 2; i++) {
+                const tickVal = Math.round(maxVal - (span * i) / 2);
+                const y = padTop + (plotH * i) / 2;
+                ctx.beginPath();
+                ctx.moveTo(padLeft, y);
+                ctx.lineTo(width - padRight, y);
+                ctx.stroke();
+                ctx.fillText(tickVal.toLocaleString('de-DE'), padLeft - 8, y + 4);
+            }
+
+            const n = XP_HISTORY.length;
+            const points = XP_HISTORY.map((item, idx) => {
+                const x = n === 1 ? padLeft + plotW / 2 : padLeft + (plotW * idx) / (n - 1);
+                const val = Number(item[currentMetric]) || 0;
+                const y = valToY(val);
+                const delta = Number(currentMetric === 'frogis' ? item.deltaFrogis : item.deltaXp) || 0;
+                return { x, y, val, delta, label: item.label };
+            });
+
+            if (points.length === 1) {
+                const p0 = points[0];
+                ctx.beginPath();
+                ctx.moveTo(padLeft, p0.y);
+                ctx.lineTo(width - padRight, p0.y);
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 4]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            } else {
+                // Area fill to bottom of zoomed plot
+                ctx.beginPath();
+                ctx.moveTo(points[0].x, bottomY);
+                points.forEach(p => ctx.lineTo(p.x, p.y));
+                ctx.lineTo(points[points.length - 1].x, bottomY);
+                ctx.closePath();
+                ctx.fillStyle = fillColor;
+                ctx.fill();
+
+                // Line
+                ctx.beginPath();
+                points.forEach((p, idx) => {
+                    if (idx === 0) ctx.moveTo(p.x, p.y);
+                    else ctx.lineTo(p.x, p.y);
+                });
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2.2;
+                ctx.stroke();
+            }
+
+            // Dots & X labels
+            ctx.textAlign = 'center';
+            const step = Math.max(1, Math.ceil(n / 7));
+            points.forEach((p, idx) => {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+                ctx.fillStyle = color;
+                ctx.fill();
+
+                if (idx % step === 0 || idx === n - 1) {
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.font = '500 10px Inter, sans-serif';
+                    ctx.fillText(p.label, p.x, height - 8);
+                }
+            });
+        }
+
+        window.addEventListener('resize', drawXpHistoryChart);
+        drawXpHistoryChart();
+    </script>
 </body>
 </html>

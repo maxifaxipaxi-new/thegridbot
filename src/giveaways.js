@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { EmbedBuilder } from 'discord.js';
 import { db } from './database/database.js';
 import { trackGiveawayEnd } from './wrapped.js';
@@ -25,14 +26,18 @@ export async function endGiveaway(client, giveaway) {
     // 1. Mark as ended in DB
     await db.endGiveaway(giveaway.id);
 
-    // 2. Fetch Entries
+    // 2. Fetch Entries + Frogi Store Extra Tickets
     const entries = await db.getGiveawayEntries(giveaway.id);
-    
+    const extraTickets = await db.getGiveawayExtraTickets(giveaway.id);
+
     let winners = [];
     if (entries.length > 0) {
-      // Pick random winners
-      const shuffled = entries.sort(() => 0.5 - Math.random());
-      winners = shuffled.slice(0, giveaway.winnerCount);
+      let pool = [...entries, ...extraTickets];
+      while (winners.length < giveaway.winnerCount && pool.length > 0) {
+        const picked = pool[crypto.randomInt(0, pool.length)];
+        winners.push(picked);
+        pool = pool.filter(id => id !== picked);
+      }
     }
 
     await trackGiveawayEnd(winners);

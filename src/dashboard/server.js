@@ -7,12 +7,14 @@ import fs from 'node:fs/promises';
 import { db } from '../database/database.js';
 import { deleteTicketChannel, createSupportPanel } from '../tickets.js';
 import { createLobbyPanel, getOrCreateLobbyThread } from '../lobby-system.js';
-import { updateUserXPFromDashboard, checkGridBoost, getRequiredXP, LEVEL_THRESHOLDS, LEVEL_ROLES } from '../leveling.js';
+import { updateUserXPFromDashboard, checkGridBoost, getRequiredXP, LEVEL_THRESHOLDS, LEVEL_ROLES, checkLevelUp } from '../leveling.js';
 import { EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import multer from 'multer';
 import { startRadio, stopRadio } from '../radio.js';
 import { checkServerStatus, getExpirationInfo } from '../server-ping.js';
-import { buildWrappedViewData, buildWrappedShareData, getLiveGuildSnapshot, formatVoiceDuration } from '../wrapped.js';
+import { buildWrappedViewData, buildWrappedShareData, getLiveGuildSnapshot, formatVoiceDuration, trackWeeklyClaim } from '../wrapped.js';
+import { startBlackjackGame, playBlackjackAction, getActiveBlackjackGame } from '../play.js';
+import { getStoreRotation, getTitleById, purchaseStoreItem, STORE_TITLES, STORE_ACCENTS, STORE_CARD_THEMES, STORE_CORE_ITEMS } from '../store.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -55,6 +57,17 @@ export function startDashboard(client) {
   const BOT_TOKEN = process.env.DISCORD_TOKEN;
   const TEAM_ROLE_ID = process.env.TEAM_ROLE_ID; // The role ID that is allowed to view
   const GUILD_ID = '1294669609349283925';
+
+  app.use(async (req, res, next) => {
+    res.locals.userAccent = '#f97316';
+    if (req.session?.user?.id) {
+      try {
+        const cos = await db.getUserCosmetics(req.session.user.id);
+        if (cos?.activeAccent) res.locals.userAccent = cos.activeAccent;
+      } catch {}
+    }
+    next();
+  });
 
   const checkUser = (req, res, next) => {
     if (req.session.user) {
@@ -106,6 +119,8 @@ export function startDashboard(client) {
         .sort((a, b) => b[1].xp - a[1].xp)
         .slice(0, 10);
 
+      const highlights = await db.getActiveLeaderboardHighlights();
+
       // Try to fetch usernames and avatars from client cache
       const leaderboardData = [];
       for (const [userId, userData] of sortedUsers) {
@@ -129,11 +144,19 @@ export function startDashboard(client) {
           username,
           avatarUrl,
           xp: userData.xp,
-          level: userData.level || 0
+          level: userData.level || 0,
+          highlighted: highlights.has(userId)
         });
       }
 
-      res.render('leaderboard', { leaderboard: leaderboardData });
+      const wrappedEnabled = await db.isWrappedEnabled();
+      const canAccessAdmin = Boolean(req.session.user && (req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam));
+      res.render('leaderboard', {
+        leaderboard: leaderboardData,
+        user: req.session.user || null,
+        wrappedEnabled,
+        canAccessAdmin
+      });
     } catch (err) {
       console.error('Fehler beim Laden des Leaderboards:', err);
       res.status(500).send('Interner Serverfehler beim Laden des Leaderboards.');
@@ -155,7 +178,14 @@ export function startDashboard(client) {
           return { ...s, status, expiration, uptimeHistory };
         })
       );
-      res.render('servers_public', { servers: enrichedServers });
+      const wrappedEnabled = await db.isWrappedEnabled();
+      const canAccessAdmin = Boolean(req.session.user && (req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam));
+      res.render('servers_public', {
+        servers: enrichedServers,
+        user: req.session.user || null,
+        wrappedEnabled,
+        canAccessAdmin
+      });
     } catch (err) {
       console.error('Fehler beim Laden der Gameserver-Seite:', err);
       res.status(500).send('Interner Serverfehler beim Laden der Gameserver-Übersicht.');
@@ -333,6 +363,7 @@ export function startDashboard(client) {
       }
 
       const xp = userProfile?.xp || 0;
+      const frogis = userProfile?.frogis || 0;
       const level = userProfile?.level || 0;
       const nextXp = getRequiredXP(level);
       const prevXp = level > 0 ? (LEVEL_THRESHOLDS[level] || 0) : 0;
@@ -357,18 +388,61 @@ export function startDashboard(client) {
       const lastWeekly = userProfile?.lastWeeklyTimestamp || 0;
       const weeklyDiff = Date.now() - lastWeekly;
       const weeklyClaimable = weeklyDiff >= sevenDaysMs;
-      let weeklyNextText = 'Jetzt in Discord mit /weekly abholbar!';
+      let weeklyNextText = 'Jetzt abholbar!';
       if (!weeklyClaimable) {
         const left = sevenDaysMs - weeklyDiff;
         const d = Math.floor(left / (1000 * 60 * 60 * 24));
         const h = Math.floor((left % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-        weeklyNextText = `Wieder verfügbar in ${d} Tagen, ${h} Std.`;
+        const m = Math.max(1, Math.ceil((left % (1000 * 60 * 60)) / (1000 * 60)));
+        weeklyNextText = (d === 0 && h === 0)
+          ? `Wieder verfügbar in ${m} Min.`
+          : `Wieder verfügbar in ${d}T ${h}Std`;
       }
 
       const alerts = await db.getUserAlerts(userId);
       const dataSummary = await db.getUserDataSummary(userId);
+      const rawHistory = await db.getUserXpHistory(userId, 30);
+      const xpHistory = [];
+      if (rawHistory.length === 0) {
+        xpHistory.push({
+          dateKey: db._getBerlinDateKey(Date.now()),
+          label: 'Heute',
+          xp,
+          frogis,
+          deltaXp: 0,
+          deltaFrogis: 0
+        });
+      } else {
+        let runXp = xp;
+        let runFrogis = frogis;
+        for (let i = rawHistory.length - 1; i >= 0; i--) {
+          const entry = rawHistory[i];
+          xpHistory.unshift({
+            dateKey: entry.dateKey,
+            label: entry.label,
+            xp: runXp,
+            frogis: runFrogis,
+            deltaXp: entry.xp,
+            deltaFrogis: entry.frogis
+          });
+          runXp = Math.max(0, runXp - entry.xp);
+          runFrogis = Math.max(0, runFrogis - entry.frogis);
+        }
+        if (xpHistory.length === 1) {
+          xpHistory.unshift({
+            dateKey: 'start',
+            label: 'Start',
+            xp: runXp,
+            frogis: runFrogis,
+            deltaXp: 0,
+            deltaFrogis: 0
+          });
+        }
+      }
       const wrappedEnabled = await db.isWrappedEnabled();
       const wrappedData = wrappedEnabled ? await buildWrappedViewData(client, GUILD_ID, userId) : null;
+      const cosmetics = await db.getUserCosmetics(userId);
+      const activeTitleObj = cosmetics.activeTitle ? getTitleById(cosmetics.activeTitle) : null;
 
       // Compute join duration
       let joinedFormatted = null;
@@ -393,6 +467,7 @@ export function startDashboard(client) {
         joinedFormatted,
         memberSinceDays,
         xp,
+        frogis,
         level,
         nextXp,
         progressPercent,
@@ -405,6 +480,9 @@ export function startDashboard(client) {
         lastMessageTimestamp: userProfile?.lastMessageTimestamp || 0,
         alerts,
         dataSummary,
+        xpHistory,
+        cosmetics,
+        activeTitleObj,
         wrappedEnabled,
         wrapped: wrappedData,
         canAccessAdmin,
@@ -453,33 +531,326 @@ export function startDashboard(client) {
     }
   };
 
+  app.post('/dashboard/weekly', checkUser, async (req, res) => {
+    try {
+      const userId = req.session.user.id;
+      const user = await db.getUser(userId);
+      const now = Date.now();
+      const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+
+      if (now - (user.lastWeeklyTimestamp || 0) < sevenDaysMs) {
+        const left = sevenDaysMs - (now - user.lastWeeklyTimestamp);
+        const d = Math.floor(left / (1000 * 60 * 60 * 24));
+        const h = Math.floor((left % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+        const m = Math.max(1, Math.ceil((left % (1000 * 60 * 60)) / (1000 * 60)));
+        const waitText = (d === 0 && h === 0) ? `${m} Minuten` : `${d} Tagen, ${h} Std.`;
+        return res.redirect('/dashboard?error=' + encodeURIComponent(`Weekly noch nicht verfügbar (noch ${waitText}).`));
+      }
+
+      const earnedFrogis = db.applyXpAndFrogis(user, 100);
+      user.lastWeeklyTimestamp = now;
+
+      if (client.isReady()) {
+        const guild = client.guilds.cache.get(GUILD_ID);
+        if (guild) {
+          const member = await guild.members.fetch(userId).catch(() => null);
+          await checkLevelUp(client, guild, member, user);
+        }
+      }
+
+      await db.updateUser(userId, user);
+      await db.recordUserXpHistory(userId, 100, earnedFrogis, now);
+      await trackWeeklyClaim(userId, 100);
+      res.redirect('/dashboard?success=' + encodeURIComponent(`Wöchentlicher Bonus (+100 XP, +${earnedFrogis} Frogis) erfolgreich abgeholt!`));
+    } catch (err) {
+      console.error('Fehler beim Abholen des Weekly-Bonus im Dashboard:', err);
+      res.redirect('/dashboard?error=' + encodeURIComponent('Fehler beim Abholen des Weekly-Bonus.'));
+    }
+  });
+
   app.post('/dashboard/delete-data', checkUser, handleDeleteUserData);
   app.post('/user/delete-data', checkUser, handleDeleteUserData);
 
   // ==========================================
-  // THE GRID WRAPPED (Personal + Community + Share)
+  // PLAY (Frogi Blackjack)
   // ==========================================
 
-  app.post('/api/wrapped/share', checkUser, async (req, res) => {
+  app.get('/play', checkUser, async (req, res) => {
+    try {
+      const userId = req.session.user.id;
+      const userProfile = await db.getUserProfile(userId);
+      const wrappedEnabled = await db.isWrappedEnabled();
+      const canAccessAdmin = Boolean(req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam);
+      const activeGame = await getActiveBlackjackGame(userId);
+      const currentYear = db._getBerlinDateParts(Date.now()).year;
+      const recapRaw = await db.getUserWrapped(userId, currentYear);
+
+      const cosmetics = await db.getUserCosmetics(userId);
+
+      res.render('play', {
+        user: req.session.user,
+        frogis: userProfile?.frogis || 0,
+        disclaimerAccepted: Boolean(userProfile?.play_disclaimer_accepted),
+        cardTheme: cosmetics?.activeCardTheme || null,
+        activeGame,
+        playStats: {
+          games: recapRaw?.stats?.blackjack_games || 0,
+          wins: recapRaw?.stats?.blackjack_wins || 0,
+          losses: recapRaw?.stats?.blackjack_losses || 0,
+          netFrogis: recapRaw?.stats?.blackjack_net_frogis || 0
+        },
+        wrappedEnabled,
+        canAccessAdmin,
+        error: req.query.error || null
+      });
+    } catch (err) {
+      console.error('Fehler beim Laden von /play:', err);
+      res.redirect('/dashboard?error=Fehler beim Laden von Play');
+    }
+  });
+
+  app.post('/play/accept-terms', checkUser, async (req, res) => {
+    try {
+      if (req.body.confirmAge !== '1' || req.body.confirmNoGambling !== '1') {
+        return res.redirect('/play?error=' + encodeURIComponent('Bitte bestätige beide Hinweise (Ü18 & kein Echtgeld-Glücksspiel).'));
+      }
+      await db.setPlayDisclaimerAccepted(req.session.user.id);
+      res.redirect('/play');
+    } catch (err) {
+      res.redirect('/play?error=' + encodeURIComponent('Fehler beim Speichern der Bestätigung.'));
+    }
+  });
+
+  app.post('/api/play/blackjack/start', checkUser, async (req, res) => {
+    try {
+      const userId = req.session.user.id;
+      const profile = await db.getUserProfile(userId);
+      if (!profile?.play_disclaimer_accepted) {
+        return res.status(403).json({ error: 'Bitte bestätige zuerst den Ü18- und Hinweis-Dialog.' });
+      }
+      const result = await startBlackjackGame(userId, req.body?.bet);
+      if (result.error && !result.state) {
+        return res.status(400).json(result);
+      }
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: 'Interner Fehler beim Starten der Runde.' });
+    }
+  });
+
+  app.post('/api/play/blackjack/action', checkUser, async (req, res) => {
+    try {
+      const userId = req.session.user.id;
+      const profile = await db.getUserProfile(userId);
+      if (!profile?.play_disclaimer_accepted) {
+        return res.status(403).json({ error: 'Bitte bestätige zuerst den Ü18- und Hinweis-Dialog.' });
+      }
+      const result = await playBlackjackAction(userId, req.body?.action);
+      if (result.error) {
+        return res.status(400).json(result);
+      }
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: 'Interner Fehler bei der Spielaktion.' });
+    }
+  });
+
+  // ==========================================
+  // FROGI STORE
+  // ==========================================
+
+  app.get('/store', checkUser, async (req, res) => {
+    try {
+      const userId = req.session.user.id;
+      const profile = await db.getUserProfile(userId);
+      const cosmetics = await db.getUserCosmetics(userId);
+      const rotation = getStoreRotation();
+      const rawGiveaways = await db.getActiveGiveaways();
+      const now = Date.now();
+      const activeGiveaways = [];
+      for (const g of rawGiveaways) {
+        if (g.endsAt > now) {
+          const hasExtra = await db.hasGiveawayExtraTicket(g.id, userId);
+          activeGiveaways.push({ ...g, hasExtra });
+        }
+      }
+
+      const wrappedEnabled = await db.isWrappedEnabled();
+      const canAccessAdmin = Boolean(req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam);
+      const soundboardRequests = await db.getUserSoundboardRequests(userId);
+
+      res.render('store', {
+        user: req.session.user,
+        frogis: profile?.frogis || 0,
+        cosmetics,
+        rotation,
+        allTitles: STORE_TITLES,
+        allAccents: STORE_ACCENTS,
+        allCardThemes: STORE_CARD_THEMES,
+        coreItems: STORE_CORE_ITEMS,
+        activeGiveaways,
+        soundboardRequests,
+        wrappedEnabled,
+        canAccessAdmin,
+        error: req.query.error || null,
+        success: req.query.success || null
+      });
+    } catch (err) {
+      console.error('Fehler beim Laden des Frogi Store:', err);
+      res.status(500).send('Interner Serverfehler beim Laden des Frogi Store.');
+    }
+  });
+
+  app.post('/store/buy', checkUser, async (req, res) => {
+    try {
+      const userId = req.session.user.id;
+      const { itemId, colorHex, giveawayId } = req.body || {};
+      const result = await purchaseStoreItem(client, GUILD_ID, userId, itemId, { colorHex, giveawayId });
+      if (!result.ok) {
+        return res.redirect('/store?error=' + encodeURIComponent(result.error || 'Kauf fehlgeschlagen.'));
+      }
+      res.redirect('/store?success=' + encodeURIComponent(result.message || 'Kauf erfolgreich!'));
+    } catch (err) {
+      console.error('Fehler beim Kauf im Frogi Store:', err);
+      res.redirect('/store?error=' + encodeURIComponent('Interner Fehler beim Kauf.'));
+    }
+  });
+
+  app.post('/store/equip', checkUser, async (req, res) => {
+    try {
+      const userId = req.session.user.id;
+      const { type, value } = req.body || {};
+      const cosmetics = await db.getUserCosmetics(userId);
+
+      if (type === 'resetAll') {
+        await db.resetUserCosmetics(userId);
+        return res.redirect('/store?success=' + encodeURIComponent('Alle visuellen Anpassungen auf Standard zurückgesetzt!'));
+      }
+
+      if (type === 'title') {
+        if (!value) {
+          await db.equipUserCosmetic(userId, { title: null });
+          return res.redirect('/store?success=' + encodeURIComponent('Titel abgelegt.'));
+        }
+        if (!cosmetics.unlocks.includes(value)) {
+          return res.redirect('/store?error=' + encodeURIComponent('Diesen Titel hast du noch nicht freigeschaltet.'));
+        }
+        await db.equipUserCosmetic(userId, { title: value });
+        return res.redirect('/store?success=' + encodeURIComponent('Titel ausgerüstet!'));
+      }
+
+      if (type === 'accent') {
+        if (!value) {
+          await db.equipUserCosmetic(userId, { accent: null });
+          return res.redirect('/store?success=' + encodeURIComponent('Standard-Akzentfarbe aktiviert.'));
+        }
+        const matched = STORE_ACCENTS.find(a => a.hex.toLowerCase() === String(value).toLowerCase());
+        if (!matched || !cosmetics.unlocks.includes(matched.id)) {
+          return res.redirect('/store?error=' + encodeURIComponent('Diese Akzentfarbe hast du noch nicht freigeschaltet.'));
+        }
+        await db.equipUserCosmetic(userId, { accent: matched.hex });
+        return res.redirect('/store?success=' + encodeURIComponent(`Akzentfarbe „${matched.label}“ aktiviert!`));
+      }
+
+      if (type === 'cardTheme') {
+        if (!value) {
+          await db.equipUserCosmetic(userId, { cardTheme: null });
+          return res.redirect('/store?success=' + encodeURIComponent('Standard-Kartenrücken aktiviert.'));
+        }
+        const matched = STORE_CARD_THEMES.find(c => c.id === value);
+        if (!matched || !cosmetics.unlocks.includes(matched.id)) {
+          return res.redirect('/store?error=' + encodeURIComponent('Diesen Kartenrücken hast du noch nicht freigeschaltet.'));
+        }
+        await db.equipUserCosmetic(userId, { cardTheme: matched.id });
+        return res.redirect('/store?success=' + encodeURIComponent(`Kartenrücken „${matched.label}“ aktiviert!`));
+      }
+
+      if (type === 'leaderboardHighlight') {
+        const enable = value === '1';
+        await db.equipUserCosmetic(userId, { leaderboardHighlightEnabled: enable });
+        return res.redirect('/store?success=' + encodeURIComponent(enable ? 'Leaderboard-Highlight aktiviert.' : 'Leaderboard-Highlight ausgeblendet.'));
+      }
+
+      if (type === 'statusQuote') {
+        if (!cosmetics.unlocks.includes('status_quote_unlock')) {
+          return res.redirect('/store?error=' + encodeURIComponent('Status-Quote ist noch nicht freigeschaltet.'));
+        }
+        const clean = String(value || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 80);
+        await db.equipUserCosmetic(userId, { statusQuote: clean || null });
+        return res.redirect('/store?success=' + encodeURIComponent(clean ? 'Status-Quote gespeichert!' : 'Status-Quote entfernt.'));
+      }
+
+      if (type === 'vcPresetTemplate') {
+        if ((cosmetics.vcBoostExpiresAt || 0) <= Date.now()) {
+          return res.redirect('/store?error=' + encodeURIComponent('Dein Dynamic-VC Preset ist nicht aktiv.'));
+        }
+        const clean = String(value || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 40);
+        await db.equipUserCosmetic(userId, { vcPresetTemplate: clean || null });
+        return res.redirect('/store?success=' + encodeURIComponent(clean ? 'Dynamic-VC Vorlage gespeichert!' : 'Standard-VC-Name wiederhergestellt.'));
+      }
+
+      res.redirect('/store');
+    } catch (err) {
+      res.redirect('/store?error=' + encodeURIComponent('Fehler beim Ausrüsten.'));
+    }
+  });
+
+  app.post('/store/soundboard', checkUser, async (req, res) => {
+    try {
+      const userId = req.session.user.id;
+      const soundName = String(req.body?.soundName || '').trim().slice(0, 40);
+      const soundUrl = String(req.body?.soundUrl || '').trim().slice(0, 240);
+      if (!soundName || !soundUrl) {
+        return res.redirect('/store?error=' + encodeURIComponent('Bitte Sound-Name und Link/Hinweis angeben.'));
+      }
+      const result = await db.submitSoundboardRequest(userId, soundName, soundUrl);
+      if (!result.ok) {
+        return res.redirect('/store?error=' + encodeURIComponent(result.error));
+      }
+      res.redirect('/store?success=' + encodeURIComponent('Soundboard-Vorschlag eingereicht! Das Team prüft ihn.'));
+    } catch (err) {
+      res.redirect('/store?error=' + encodeURIComponent('Fehler beim Einreichen des Sounds.'));
+    }
+  });
+
+  app.post('/management/soundboard/review', checkAuth, async (req, res) => {
+    try {
+      const { id, decision } = req.body || {};
+      const status = decision === 'approve' ? 'approved' : 'rejected';
+      await db.reviewSoundboardRequest(parseInt(id, 10), status, req.session.user.id);
+      res.redirect('/management/recap?success=' + encodeURIComponent(`Soundboard-Antrag ${status === 'approved' ? 'genehmigt' : 'abgelehnt'}.`));
+    } catch (err) {
+      res.redirect('/management/recap?error=' + encodeURIComponent('Fehler beim Bewerten.'));
+    }
+  });
+
+  // ==========================================
+  // THE GRID RECAP (Personal + Community + Share)
+  // ==========================================
+
+  const handleCreateRecapShare = async (req, res) => {
     try {
       const wrappedEnabled = await db.isWrappedEnabled();
       const canAccessAdmin = Boolean(req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam);
       if (!wrappedEnabled && !canAccessAdmin) {
-        return res.status(403).json({ error: 'Wrapped ist aktuell nicht freigeschaltet.' });
+        return res.status(403).json({ error: 'Recap ist aktuell nicht freigeschaltet.' });
       }
       const year = parseInt(req.body?.year, 10) || db._getBerlinDateParts(Date.now()).year;
       const share = await db.getOrCreateWrappedShare(req.session.user.id, year);
       const baseUrl = `${req.protocol}://${req.get('host')}`;
       res.json({
         shareId: share.shareId,
-        sharePath: `/wrapped/share/${share.shareId}`,
-        shareUrl: `${baseUrl}/wrapped/share/${share.shareId}`
+        sharePath: `/recap/share/${share.shareId}`,
+        shareUrl: `${baseUrl}/recap/share/${share.shareId}`
       });
     } catch (err) {
-      console.error('Fehler beim Erstellen des Wrapped Share-Links:', err);
+      console.error('Fehler beim Erstellen des Recap Share-Links:', err);
       res.status(500).json({ error: 'Share-Link konnte nicht erstellt werden.' });
     }
-  });
+  };
+
+  app.post('/api/recap/share', checkUser, handleCreateRecapShare);
+  app.post('/api/wrapped/share', checkUser, handleCreateRecapShare);
 
   app.get('/api/wrapped/avatar/:userId', async (req, res) => {
     try {
@@ -509,7 +880,7 @@ export function startDashboard(client) {
     }
   });
 
-  app.get('/wrapped/share/:shareId', async (req, res) => {
+  const handleRecapShareView = async (req, res) => {
     try {
       const wrappedEnabled = await db.isWrappedEnabled();
       const canAccessAdmin = Boolean(req.session.user && (req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam));
@@ -529,7 +900,7 @@ export function startDashboard(client) {
       }
 
       const shareCard = await buildWrappedShareData(client, share.userId, share.year, BOT_TOKEN);
-      const shareUrl = `${req.protocol}://${req.get('host')}/wrapped/share/${share.shareId}`;
+      const shareUrl = `${req.protocol}://${req.get('host')}/recap/share/${share.shareId}`;
 
       res.render('wrapped_share', {
         share,
@@ -539,12 +910,15 @@ export function startDashboard(client) {
         shareUrl
       });
     } catch (err) {
-      console.error('Fehler beim Laden des Shared Wrapped:', err);
-      res.status(500).send('Fehler beim Laden der Wrapped-Karte.');
+      console.error('Fehler beim Laden des Shared Recap:', err);
+      res.status(500).send('Fehler beim Laden der Recap-Karte.');
     }
-  });
+  };
 
-  const renderWrappedPage = async (req, res, requestedYear) => {
+  app.get('/recap/share/:shareId', handleRecapShareView);
+  app.get('/wrapped/share/:shareId', (req, res) => res.redirect(`/recap/share/${req.params.shareId}`));
+
+  const renderRecapPage = async (req, res, requestedYear) => {
     try {
       const wrappedEnabled = await db.isWrappedEnabled();
       const canAccessAdmin = Boolean(req.session.user && (req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam));
@@ -559,7 +933,7 @@ export function startDashboard(client) {
         shareCard = await buildWrappedShareData(client, userId, wrappedData.year, BOT_TOKEN);
         const existingRow = await db.getWrappedShareByUser(userId, wrappedData.year);
         if (existingRow) {
-          existingShare = `${req.protocol}://${req.get('host')}/wrapped/share/${existingRow.shareId}`;
+          existingShare = `${req.protocol}://${req.get('host')}/recap/share/${existingRow.shareId}`;
         }
       }
       res.render('wrapped', {
@@ -571,13 +945,15 @@ export function startDashboard(client) {
         canAccessAdmin
       });
     } catch (err) {
-      console.error('Fehler beim Laden der Wrapped-Seite:', err);
-      res.status(500).send('Fehler beim Laden der Wrapped-Seite.');
+      console.error('Fehler beim Laden der Recap-Seite:', err);
+      res.status(500).send('Fehler beim Laden der Recap-Seite.');
     }
   };
 
-  app.get('/wrapped', (req, res) => renderWrappedPage(req, res, req.query.year));
-  app.get('/wrapped/:year', (req, res) => renderWrappedPage(req, res, req.params.year));
+  app.get('/recap', (req, res) => renderRecapPage(req, res, req.query.year));
+  app.get('/recap/:year', (req, res) => renderRecapPage(req, res, req.params.year));
+  app.get('/wrapped', (req, res) => res.redirect('/recap'));
+  app.get('/wrapped/:year', (req, res) => res.redirect(`/recap/${req.params.year}`));
 
   app.get('/admin', checkAuth, (req, res) => res.redirect('/management'));
 
@@ -622,8 +998,9 @@ export function startDashboard(client) {
 
   app.get('/management/status', checkAuth, async (req, res) => {
     try {
+      const period = ['24h', '7d', '30d', '90d'].includes(req.query.period) ? req.query.period : '24h';
       const live = getLiveGuildSnapshot(client, GUILD_ID);
-      const history = await db.getStatusBoardStats();
+      const history = await db.getStatusBoardStats(period);
       res.render('status_board', {
         user: req.session.user,
         live,
@@ -638,25 +1015,46 @@ export function startDashboard(client) {
 
   app.get('/api/management/status', checkAuth, async (req, res) => {
     try {
+      const period = ['24h', '7d', '30d', '90d'].includes(req.query.period) ? req.query.period : '24h';
       const live = getLiveGuildSnapshot(client, GUILD_ID);
-      const history = await db.getStatusBoardStats();
+      const history = await db.getStatusBoardStats(period);
       res.json({ live, history });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
   });
 
+  app.get('/management/recap', checkAuth, async (req, res) => {
+    try {
+      const wrappedEnabled = await db.isWrappedEnabled();
+      const years = await db.getWrappedYears();
+      const soundboardRequests = await db.getAllSoundboardRequests();
+      res.render('wrapped_admin', {
+        user: req.session.user,
+        wrappedEnabled,
+        years,
+        soundboardRequests,
+        error: req.query.error || null,
+        success: req.query.success || null
+      });
+    } catch (err) {
+      console.error('Fehler beim Laden von Management Recap:', err);
+      res.redirect('/management?error=Fehler beim Laden der Recap-Verwaltung');
+    }
+  });
+  app.get('/management/wrapped', checkAuth, (req, res) => res.redirect('/management/recap'));
+
   app.post('/dashboard/wrapped/toggle', checkAdmin, async (req, res) => {
     try {
       const current = await db.isWrappedEnabled();
       await db.setWrappedEnabled(!current);
       const msg = !current
-        ? 'the grid. Wrapped ist jetzt für alle User sichtbar!'
-        : 'the grid. Wrapped wurde wieder für normale User verborgen.';
-      res.redirect('/management?success=' + encodeURIComponent(msg));
+        ? 'the grid. Recap ist jetzt für alle User sichtbar!'
+        : 'the grid. Recap wurde wieder für normale User verborgen.';
+      res.redirect('/management/recap?success=' + encodeURIComponent(msg));
     } catch (err) {
-      console.error('Fehler beim Umschalten von Wrapped:', err);
-      res.redirect('/management?error=' + encodeURIComponent('Fehler beim Ändern der Wrapped-Freischaltung.'));
+      console.error('Fehler beim Umschalten von Recap:', err);
+      res.redirect('/management/recap?error=' + encodeURIComponent('Fehler beim Ändern der Recap-Freischaltung.'));
     }
   });
 
@@ -1065,6 +1463,7 @@ export function startDashboard(client) {
         rawUsersList.push({ 
           id: userId, 
           xp: userData.xp, 
+          frogis: userData.frogis || 0,
           level: userData.level || 0, 
           hasBonus: userData.hasBonus === 1 
         });
@@ -1102,12 +1501,15 @@ export function startDashboard(client) {
   });
 
   app.post('/dashboard/xp/edit', checkAuth, async (req, res) => {
-    const { userId, newXp } = req.body;
+    const { userId, newXp, newFrogis } = req.body;
     if (!userId || newXp === undefined) return res.redirect('/dashboard/xp?error=Bitte alle Felder ausfüllen');
     
     try {
       await updateUserXPFromDashboard(client, userId, newXp);
-      res.redirect('/dashboard/xp?success=XP und Level erfolgreich aktualisiert');
+      if (newFrogis !== undefined && newFrogis !== '') {
+        await db.setUserFrogis(userId, newFrogis);
+      }
+      res.redirect('/dashboard/xp?success=XP, Frogis und Level erfolgreich aktualisiert');
     } catch(err) {
       console.error('Fehler beim Aktualisieren der XP:', err);
       res.redirect('/dashboard/xp?error=Fehler beim Aktualisieren');

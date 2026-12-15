@@ -87,6 +87,22 @@ const commands = [
   new SlashCommandBuilder()
     .setName('server')
     .setDescription('Zeigt alle offiziellen Gameserver der Community, Online-Status & Laufzeiten an.'),
+
+  new SlashCommandBuilder()
+    .setName('gift')
+    .setDescription('Verschenke Frogis an ein anderes Community-Mitglied (max. 100 alle 24h).')
+    .addUserOption(option =>
+      option.setName('user')
+        .setDescription('Der Empfänger')
+        .setRequired(true)
+    )
+    .addIntegerOption(option =>
+      option.setName('amount')
+        .setDescription('Anzahl der Frogis (1–100)')
+        .setMinValue(1)
+        .setMaxValue(100)
+        .setRequired(true)
+    ),
 ].map(command => command.toJSON());
 
 if (!process.env.DISCORD_TOKEN || !process.env.DISCORD_CLIENT_ID) {

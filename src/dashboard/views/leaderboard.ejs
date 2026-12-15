@@ -3,353 +3,285 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The Grid - XP Leaderboard</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <title>Leaderboard - the grid.</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        /* (Existing styles remain) */
         :root {
-            --bg-color: #0f172a;
-            --accent-color: #f97316;
-            --glass-bg: rgba(255, 255, 255, 0.05);
-            --glass-border: rgba(255, 255, 255, 0.1);
+            --bg-color: #0b0f17;
+            --surface-color: #131a26;
+            --accent-color: <%= locals.userAccent || '#f97316' %>;
+            --border-color: rgba(255, 255, 255, 0.08);
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
-            --rank-1: #fbbf24;
-            --rank-2: #94a3b8;
-            --rank-3: #b45309;
         }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             font-family: 'Inter', sans-serif;
             background-color: var(--bg-color);
-            background-image: 
-                radial-gradient(circle at 15% 50%, rgba(249, 115, 22, 0.15), transparent 25%),
-                radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.1), transparent 25%);
-            background-attachment: fixed;
+            background-image: radial-gradient(circle at 50% 0%, rgba(249, 115, 22, 0.06), transparent 45%);
             color: var(--text-main);
             min-height: 100vh;
             display: flex;
             flex-direction: column;
-            align-items: center;
-            padding: 40px 20px;
+            line-height: 1.5;
         }
-
-        .header {
-            text-align: center;
-            margin-bottom: 40px;
-            animation: fadeInDown 0.8s ease-out;
+        .navbar {
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(11, 15, 23, 0.85);
+            backdrop-filter: blur(12px);
+            position: sticky;
+            top: 0;
+            z-index: 40;
         }
-
-        @keyframes fadeInDown {
-            from { opacity: 0; transform: translateY(-20px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        .logo {
-            width: 70px;
-            height: 70px;
-            background: linear-gradient(135deg, var(--accent-color), #fb923c);
-            border-radius: 16px;
+        .nav-inner {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 12px 20px;
             display: flex;
             align-items: center;
-            justify-content: center;
-            margin: 0 auto 16px;
-            font-size: 28px;
-            box-shadow: 0 10px 20px rgba(249, 115, 22, 0.3);
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
         }
-
-        h1 {
-            font-size: 32px;
-            font-weight: 800;
-            letter-spacing: -0.5px;
-            margin-bottom: 8px;
-        }
-
-        p.subtitle {
-            color: var(--text-muted);
-            font-size: 16px;
-        }
-
-        .leaderboard-container {
-            background: var(--glass-bg);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid var(--glass-border);
-            border-radius: 24px;
-            width: 100%;
-            max-width: 800px;
-            overflow: hidden;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
-            animation: fadeInUp 0.8s ease-out 0.2s both;
-            margin-bottom: 32px;
-        }
-
-        .info-container {
-            background: var(--glass-bg);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid var(--glass-border);
-            border-left: 4px solid var(--accent-color);
-            border-radius: 16px;
-            width: 100%;
-            max-width: 800px;
-            padding: 24px;
-            margin-bottom: 40px;
-            animation: fadeInUp 0.8s ease-out 0.4s both;
-        }
-
-        .info-container h3 {
-            margin-bottom: 16px;
-            font-size: 18px;
+        .brand {
             display: flex;
             align-items: center;
-            gap: 8px;
-        }
-
-        .info-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 24px;
-        }
-
-        @media (max-width: 600px) {
-            .info-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        .info-card {
-            background: rgba(0, 0, 0, 0.2);
-            padding: 16px;
-            border-radius: 12px;
-        }
-
-        .info-card h4 {
-            color: var(--accent-color);
-            margin-bottom: 12px;
-            font-size: 14px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .info-list {
-            list-style: none;
-            font-size: 14px;
-            color: var(--text-muted);
-        }
-
-        .info-list li {
-            margin-bottom: 8px;
-            display: flex;
-            align-items: flex-start;
-            gap: 8px;
-        }
-
-        .info-list li i {
-            color: var(--accent-color);
-            margin-top: 3px;
-            font-size: 12px;
-        }
-
-        @keyframes fadeInUp {
-            from { opacity: 0; transform: translateY(20px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        .list-header {
-            display: grid;
-            grid-template-columns: 80px 1fr 120px 120px;
-            padding: 20px 24px;
-            background: rgba(0, 0, 0, 0.2);
-            border-bottom: 1px solid var(--glass-border);
-            font-weight: 600;
-            color: var(--text-muted);
-            font-size: 14px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-
-        @media (max-width: 600px) {
-            .list-header {
-                grid-template-columns: 60px 1fr 80px;
-            }
-            .header-level {
-                display: none;
-            }
-        }
-
-        .list-item {
-            display: grid;
-            grid-template-columns: 80px 1fr 120px 120px;
-            align-items: center;
-            padding: 16px 24px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-            transition: background 0.3s ease;
-        }
-
-        .list-item:hover {
-            background: rgba(255, 255, 255, 0.05);
-        }
-
-        .list-item:last-child {
-            border-bottom: none;
-        }
-
-        @media (max-width: 600px) {
-            .list-item {
-                grid-template-columns: 60px 1fr 80px;
-                padding: 16px;
-            }
-            .item-level {
-                display: none;
-            }
-        }
-
-        .rank {
-            font-size: 20px;
-            font-weight: 800;
-            color: var(--text-muted);
-        }
-
-        .list-item:nth-child(1) .rank { color: var(--rank-1); font-size: 24px; text-shadow: 0 0 10px rgba(251, 191, 36, 0.5); }
-        .list-item:nth-child(2) .rank { color: var(--rank-2); font-size: 22px; text-shadow: 0 0 10px rgba(148, 163, 184, 0.5); }
-        .list-item:nth-child(3) .rank { color: var(--rank-3); font-size: 20px; text-shadow: 0 0 10px rgba(180, 83, 9, 0.5); }
-
-        .user-info {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-
-        .avatar {
-            width: 48px;
-            height: 48px;
-            border-radius: 50%;
-            object-fit: cover;
-            border: 2px solid var(--glass-border);
-        }
-
-        .list-item:nth-child(1) .avatar { border-color: var(--rank-1); }
-        .list-item:nth-child(2) .avatar { border-color: var(--rank-2); }
-        .list-item:nth-child(3) .avatar { border-color: var(--rank-3); }
-
-        .username {
-            font-weight: 600;
-            font-size: 16px;
-        }
-
-        .xp-badge {
-            background: rgba(249, 115, 22, 0.15);
-            color: var(--accent-color);
-            padding: 6px 12px;
-            border-radius: 20px;
-            font-size: 14px;
-            font-weight: 600;
-            display: inline-block;
-            text-align: center;
-        }
-
-        .level {
-            font-weight: 600;
+            gap: 10px;
+            text-decoration: none;
             color: var(--text-main);
+            font-weight: 800;
+            font-size: 17px;
         }
-
-        .level-badge {
-            background: rgba(255, 255, 255, 0.1);
-            padding: 4px 10px;
-            border-radius: 8px;
-            font-size: 13px;
-        }
-
-        .btn-back {
+        .brand img { width: 28px; height: 28px; border-radius: 7px; object-fit: contain; }
+        .brand span { color: var(--accent-color); }
+        .nav-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .nav-link {
             display: inline-flex;
             align-items: center;
-            gap: 8px;
+            gap: 7px;
+            padding: 7px 12px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-muted);
+        }
+        .nav-link:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.06); }
+        .nav-link.active { color: var(--text-main); background: rgba(255, 255, 255, 0.09); }
+        .nav-actions { display: flex; align-items: center; gap: 8px; }
+        .btn-admin {
+            padding: 7px 13px;
+            border-radius: 8px;
+            background: var(--accent-color);
+            color: #fff;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .btn-discord {
+            padding: 7px 13px;
+            border-radius: 8px;
+            background: #5865F2;
+            color: #fff;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .btn-logout {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
             color: var(--text-muted);
             text-decoration: none;
-            margin-top: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 960px;
+            margin: 28px auto;
+            padding: 0 20px;
+            flex: 1;
+        }
+        .page-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .page-head h1 {
+            font-size: 22px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .page-head h1 i { color: var(--accent-color); }
+
+        .board-card {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            overflow: hidden;
+        }
+        .board-row {
+            display: grid;
+            grid-template-columns: 64px 1fr 110px 130px;
+            align-items: center;
+            padding: 14px 20px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 14px;
+        }
+        .board-row:last-child { border-bottom: none; }
+        .board-head {
+            background: rgba(255, 255, 255, 0.02);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+            color: var(--text-muted);
             font-weight: 600;
-            transition: color 0.3s ease;
+            padding: 12px 20px;
+        }
+        @media (max-width: 600px) {
+            .board-row { grid-template-columns: 48px 1fr 100px; padding: 12px 14px; }
+            .col-level { display: none; }
+        }
+        .rank { font-weight: 800; color: var(--text-muted); }
+        .rank-1 { color: #fbbf24; }
+        .rank-2 { color: #cbd5e1; }
+        .rank-3 { color: #d97706; }
+
+        .user-cell { display: flex; align-items: center; gap: 12px; min-width: 0; }
+        .avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 1px solid var(--border-color); flex-shrink: 0; }
+        .username { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .level-pill {
+            display: inline-block;
+            padding: 3px 9px;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.06);
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .xp-val {
+            text-align: right;
+            font-weight: 700;
+            color: var(--accent-color);
+        }
+        .board-row.row-highlight {
+            background: rgba(249, 115, 22, 0.08);
+            box-shadow: inset 3px 0 0 var(--accent-color);
+        }
+        .highlight-badge {
+            color: #fbbf24;
+            font-size: 12px;
+            flex-shrink: 0;
         }
 
-        .btn-back:hover {
-            color: var(--text-main);
-        }
-
-        .empty-state {
-            padding: 60px 20px;
+        footer {
+            padding: 18px 20px;
             text-align: center;
             color: var(--text-muted);
+            font-size: 12px;
+            border-top: 1px solid var(--border-color);
         }
-
-        .empty-state i {
-            font-size: 48px;
-            margin-bottom: 16px;
-            opacity: 0.5;
-        }
+        footer a { color: var(--text-muted); text-decoration: none; margin: 0 10px; }
+        footer a:hover { color: var(--text-main); }
     </style>
 </head>
 <body>
+    <nav class="navbar">
+        <div class="nav-inner">
+            <a href="<%= user ? '/dashboard' : '/' %>" class="brand">
+                <img src="/public/logo.png" alt="the grid.">
+                <span>the <span>grid.</span></span>
+            </a>
 
-    <div class="header">
-        <div class="logo">🏆</div>
-        <h1>XP Leaderboard</h1>
-        <p class="subtitle">Die Top 10 aktivsten Member der .grid Community</p>
-    </div>
+            <div class="nav-links">
+                <% if (user) { %>
+                    <a href="/dashboard" class="nav-link"><i class="fa-solid fa-house"></i> Übersicht</a>
+                <% } else { %>
+                    <a href="/" class="nav-link"><i class="fa-solid fa-house"></i> Startseite</a>
+                <% } %>
+                <% if (locals.wrappedEnabled) { %>
+                    <a href="/recap" class="nav-link"><i class="fa-solid fa-wand-magic-sparkles"></i> Recap</a>
+                <% } %>
+                <a href="/leaderboard" class="nav-link active"><i class="fa-solid fa-trophy"></i> Leaderboard</a>
+                <a href="/server" class="nav-link"><i class="fa-solid fa-server"></i> Gameserver</a>
+            </div>
 
-    <div class="leaderboard-container">
-        <div class="list-header">
-            <div>Rank</div>
-            <div>User</div>
-            <div class="header-level">Level</div>
-            <div>XP</div>
+            <div class="nav-actions">
+                <% if (locals.canAccessAdmin) { %>
+                    <a href="/management" class="btn-admin"><i class="fa-solid fa-sliders"></i> Management</a>
+                <% } %>
+                <% if (user) { %>
+                    <a href="/logout" class="btn-logout" title="Abmelden" aria-label="Abmelden"><i class="fa-solid fa-right-from-bracket"></i></a>
+                <% } else { %>
+                    <a href="/auth/discord" class="btn-discord"><i class="fa-brands fa-discord"></i> Login</a>
+                <% } %>
+            </div>
         </div>
+    </nav>
 
-        <div class="list-body">
+    <main class="container">
+        <header class="page-head">
+            <h1><i class="fa-solid fa-trophy"></i> Top 10 Leaderboard</h1>
+        </header>
+
+        <div class="board-card">
+            <div class="board-row board-head">
+                <div>#</div>
+                <div>User</div>
+                <div class="col-level">Level</div>
+                <div style="text-align: right;">XP</div>
+            </div>
+
             <% if (leaderboard && leaderboard.length > 0) { %>
-                <% leaderboard.forEach((user, index) => { %>
-                    <div class="list-item">
-                        <div class="rank">#<%= index + 1 %></div>
-                        <div class="user-info">
-                            <img src="<%= user.avatarUrl %>" alt="<%= user.username %>" class="avatar">
-                            <div class="username"><%= user.username %></div>
+                <% leaderboard.forEach((u, index) => { %>
+                    <div class="board-row <%= u.highlighted ? 'row-highlight' : '' %>">
+                        <div class="rank <%= index === 0 ? 'rank-1' : (index === 1 ? 'rank-2' : (index === 2 ? 'rank-3' : '')) %>">
+                            #<%= index + 1 %>
                         </div>
-                        <div class="item-level">
-                            <% if (user.level > 0) { %>
-                                <span class="level-badge">Level <%= user.level %></span>
-                            <% } else { %>
-                                <span style="color: var(--text-muted); font-size: 13px;">-</span>
+                        <div class="user-cell">
+                            <img src="<%= u.avatarUrl %>" alt="" class="avatar">
+                            <span class="username"><%= u.username %></span>
+                            <% if (u.highlighted) { %>
+                                <i class="fa-solid fa-crown highlight-badge" title="Highlight"></i>
                             <% } %>
                         </div>
-                        <div>
-                            <span class="xp-badge"><%= user.xp.toLocaleString() %> XP</span>
+                        <div class="col-level">
+                            <% if (u.level > 0) { %>
+                                <span class="level-pill">Level <%= u.level %></span>
+                            <% } else { %>
+                                <span style="color: var(--text-muted); font-size: 12px;">—</span>
+                            <% } %>
                         </div>
+                        <div class="xp-val"><%= u.xp.toLocaleString('de-DE') %> XP</div>
                     </div>
                 <% }); %>
             <% } else { %>
-                <div class="empty-state">
-                    <i class="fa-solid fa-ghost"></i>
-                    <p>Noch keine Erfahrungspunkte verteilt.</p>
+                <div style="padding: 40px; text-align: center; color: var(--text-muted); font-size: 14px;">
+                    Noch keine Erfahrungspunkte verteilt.
                 </div>
             <% } %>
         </div>
-    </div>
+    </main>
 
-    <div style="display: flex; gap: 16px; margin-top: 24px; flex-wrap: wrap; justify-content: center;">
-        <a href="/" class="btn-back">
-            <i class="fa-solid fa-arrow-left"></i> Zurück zur Startseite
-        </a>
-        <a href="/server" class="btn-back">
-            <i class="fa-solid fa-server"></i> Zu den Gameservern
-        </a>
-    </div>
-
+    <footer>
+        <a href="/impressum">Impressum</a>
+        <a href="/datenschutz">Datenschutz</a>
+        <a href="/tos">Nutzungsbedingungen</a>
+    </footer>
 </body>
 </html>

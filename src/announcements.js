@@ -79,14 +79,16 @@ async function postTwitchAnnouncement(client, stream) {
     const streamUrl = `https://twitch.tv/${stream.user_login}`;
     const previewUrl = stream.thumbnail_url.replace('{width}', '1280').replace('{height}', '720') + `?t=${Date.now()}`;
 
+    const isHighlighted = await db.hasActiveStreamHighlightByTwitch(stream.user_login);
+
     const embed = new EmbedBuilder()
-      .setTitle(`🔴 ${stream.user_name} ist jetzt live auf Twitch!`)
+      .setTitle(`${isHighlighted ? '⭐ ' : '🔴 '}${stream.user_name} ist jetzt live auf Twitch!`)
       .setURL(streamUrl)
-      .setDescription(`**${stream.title}**\n\nSpielt: ${stream.game_name || 'Unbekannt'}`)
+      .setDescription(`${isHighlighted ? '✨ **Featured Streamer**\n\n' : ''}**${stream.title}**\n\nSpielt: ${stream.game_name || 'Unbekannt'}`)
       .setImage(previewUrl)
-      .setColor('#9146FF')
+      .setColor(isHighlighted ? '#f59e0b' : '#9146FF')
       .setTimestamp()
-      .setFooter({ text: 'Twitch Livestream' });
+      .setFooter({ text: isHighlighted ? 'Twitch Livestream · Highlight' : 'Twitch Livestream' });
 
     await channel.send({ content: `<@&1528762995923226866>\nHey zusammen, ${stream.user_name} ist live! Schaut rein: ${streamUrl}`, embeds: [embed] });
     await trackTwitchStreamAnnounced(stream.user_login, stream.game_name || '');

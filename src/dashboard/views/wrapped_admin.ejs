@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<%- include('partials/head', { title: 'Recap Verwaltung - the grid' }) %>
+<body>
+    <%- include('partials/sidebar', { currentPath: '/management/recap' }) %>
+
+    <div class="main-wrapper">
+        <div class="top-bar">
+            <h1 class="page-title"><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--accent-color); margin-right: 10px;"></i>Recap Verwaltung</h1>
+        </div>
+
+        <main class="main-content">
+            <% if (locals.error) { %>
+                <div class="alert alert-error"><i class="fa-solid fa-triangle-exclamation"></i> <%= error %></div>
+            <% } %>
+            <% if (locals.success) { %>
+                <div class="alert alert-success"><i class="fa-solid fa-circle-check"></i> <%= success %></div>
+            <% } %>
+
+            <div class="panel">
+                <h2><i class="fa-solid fa-eye" style="color: var(--accent-color);"></i> Sichtbarkeit für User</h2>
+                <p>
+                    Aktueller Status:
+                    <% if (wrappedEnabled) { %>
+                        <strong style="color: var(--success);">Freigeschaltet (für alle User sichtbar)</strong>
+                    <% } else { %>
+                        <strong style="color: var(--text-muted);">Verborgen (Standard – nur Team-Vorschau möglich)</strong>
+                    <% } %>
+                </p>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                    <% if (user.isOwner || user.isAdmin) { %>
+                        <form action="/dashboard/wrapped/toggle" method="POST" style="margin: 0;">
+                            <% if (wrappedEnabled) { %>
+                                <button type="submit" class="btn btn-danger" title="Für User verbergen"><i class="fa-solid fa-eye-slash"></i></button>
+                            <% } else { %>
+                                <button type="submit" class="btn btn-success" title="Für alle freischalten"><i class="fa-solid fa-eye"></i></button>
+                            <% } %>
+                        </form>
+                    <% } %>
+                    <a href="/recap" class="btn btn-outline" title="Vorschau öffnen"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2><i class="fa-solid fa-database" style="color: var(--accent-color);"></i> Datensammlung (Startjahr 2027)</h2>
+                <p style="margin-bottom: 12px;">
+                    Das erste öffentliche <strong>the grid. Recap</strong> startet für das Jahr <strong>2027</strong>. Alle Aktivitäten (Chat, Voice, Online-Zeit, Discord-Spielstatus, Codes, Giveaways &amp; Blackjack) werden bereits fortlaufend gesammelt.
+                </p>
+                <div style="font-size: 13px; color: var(--text-muted);">
+                    Verfügbare Recap-Jahre: <strong style="color: var(--text-main);"><%= years.join(', ') %></strong>
+                </div>
+            </div>
+
+            <% if (locals.soundboardRequests && soundboardRequests.length > 0) { %>
+                <div class="panel">
+                    <h2><i class="fa-solid fa-volume-high" style="color: var(--accent-color);"></i> Soundboard-Anträge (Frogi Store)</h2>
+                    <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 12px;">
+                        <% soundboardRequests.forEach(r => { %>
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; flex-wrap: wrap;">
+                                <div>
+                                    <strong><%= r.sound_name %></strong>
+                                    <span style="font-size: 12px; color: var(--text-muted); margin-left: 8px;">User: <%= r.userId %></span>
+                                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px; word-break: break-all;"><%= r.sound_url %></div>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <% if (r.status === 'pending') { %>
+                                        <form action="/management/soundboard/review" method="POST" style="display:inline;">
+                                            <input type="hidden" name="id" value="<%= r.id %>">
+                                            <input type="hidden" name="decision" value="approve">
+                                            <button type="submit" class="btn btn-success" title="Genehmigen"><i class="fa-solid fa-check"></i></button>
+                                        </form>
+                                        <form action="/management/soundboard/review" method="POST" style="display:inline;">
+                                            <input type="hidden" name="id" value="<%= r.id %>">
+                                            <input type="hidden" name="decision" value="reject">
+                                            <button type="submit" class="btn btn-danger" title="Ablehnen"><i class="fa-solid fa-xmark"></i></button>
+                                        </form>
+                                    <% } else { %>
+                                        <span style="font-size: 12px; color: var(--text-muted);"><%= r.status === 'approved' ? 'Genehmigt' : 'Abgelehnt' %></span>
+                                    <% } %>
+                                </div>
+                            </div>
+                        <% }) %>
+                    </div>
+                </div>
+            <% } %>
+        </main>
+        <%- include('partials/footer') %>
+    </div>
+</body>
+</html>

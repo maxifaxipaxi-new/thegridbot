@@ -1,6 +1,7 @@
 import { ActivityType } from 'discord.js';
 import axios from 'axios';
 import { db } from './database/database.js';
+import { getTitleById } from './store.js';
 
 const TARGET_GUILD_ID = '1294669609349283925';
 let isPresenceTrackerStarted = false;
@@ -462,6 +463,12 @@ async function resolveDiscordUsers(client, userIds) {
   return map;
 }
 
+function formatSharePct(part, total) {
+  if (!total || total <= 0 || !part || part <= 0) return '0,0000 %';
+  const pct = Math.min(100, (part / total) * 100);
+  return `${pct.toFixed(4).replace('.', ',')} %`;
+}
+
 export async function buildWrappedViewData(client, guildId, userId, requestedYear) {
   const isEnabled = await db.isWrappedEnabled();
   const availableYears = await db.getWrappedYears();
@@ -588,6 +595,9 @@ export async function buildWrappedViewData(client, guildId, userId, requestedYea
       bonusMessages: s?.bonus_messages || 0,
       voiceMinutes: s?.voice_minutes || 0,
       voiceFormatted: formatVoiceDuration(s?.voice_minutes || 0),
+      voiceSharePct: formatSharePct(s?.voice_minutes || 0, communityRaw.serverStats?.total_voice_minutes || 0),
+      xpSharePct: formatSharePct(totalXp, communityRaw.serverStats?.total_xp_earned || 0),
+      messagesSharePct: formatSharePct(s?.messages_count || 0, communityRaw.serverStats?.total_messages || 0),
       onlineMinutes: s?.online_minutes || 0,
       onlineFormatted: formatVoiceDuration(s?.online_minutes || 0),
       totalPlayMinutes,
@@ -601,6 +611,12 @@ export async function buildWrappedViewData(client, guildId, userId, requestedYea
       dynamicVcsCreated: s?.dynamic_vcs_created || 0,
       ticketsOpened: s?.tickets_opened || 0,
       commandsUsed: s?.commands_used || 0,
+      blackjackGames: s?.blackjack_games || 0,
+      blackjackWins: s?.blackjack_wins || 0,
+      blackjackLosses: s?.blackjack_losses || 0,
+      blackjackPushes: s?.blackjack_pushes || 0,
+      blackjackWagered: s?.blackjack_wagered || 0,
+      blackjackNetFrogis: s?.blackjack_net_frogis || 0,
       yearRank: userRaw?.yearRank || null,
       totalRankedUsers: userRaw?.totalRankedUsers || 0,
       peakHour: peakHour ? `${String(peakHour.key).padStart(2, '0')}:00 Uhr` : 'Noch keine Daten',
@@ -638,6 +654,8 @@ export async function buildWrappedViewData(client, guildId, userId, requestedYea
       peakMonth: serverPeakMonth ? MONTH_NAMES[serverPeakMonth.key - 1] : 'Noch keine Daten',
       peakOnlineUsers: communityRaw.serverStats?.peak_online_users || 0,
       peakVoiceUsers: communityRaw.serverStats?.peak_voice_users || 0,
+      totalBlackjackGames: communityRaw.serverStats?.total_blackjack_games || 0,
+      totalBlackjackWagered: communityRaw.serverStats?.total_blackjack_wagered || 0,
       monthly: serverMonthly,
       topUsers,
       topVoiceUsers,
@@ -702,6 +720,8 @@ export async function buildWrappedShareData(client, userId, requestedYear, botTo
   const games = Array.from(userGameMap.values())
     .sort((a, b) => (b.play_minutes - a.play_minutes) || (b.sessions_count - a.sessions_count));
   const totalPlayMinutes = games.reduce((sum, g) => sum + (g.play_minutes || 0), 0);
+  const cosmetics = await db.getUserCosmetics(userId);
+  const customTitleObj = cosmetics.activeTitle ? getTitleById(cosmetics.activeTitle) : null;
 
   return {
     userId,
@@ -709,6 +729,8 @@ export async function buildWrappedShareData(client, userId, requestedYear, botTo
     displayName,
     username,
     avatarUrl,
+    customTitle: customTitleObj ? `${customTitleObj.emoji} ${customTitleObj.label}` : null,
+    customAccent: cosmetics.activeAccent || null,
     level: userProfile?.level || 0,
     totalXp,
     yearRank: userRaw?.yearRank || null,

@@ -7,166 +7,88 @@
     <div class="main-wrapper">
         <div class="top-bar">
             <h1 class="page-title"><i class="fa-solid fa-signal" style="color: var(--accent-color); margin-right: 10px;"></i>Live-Status-Board</h1>
-            <div style="display: flex; align-items: center; gap: 10px;">
-                <span id="live-indicator" style="font-size: 13px; padding: 7px 14px; border-radius: 20px; background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.3); color: #86efac; font-weight: 600;">
-                    <i class="fa-solid fa-circle" style="font-size: 9px; margin-right: 6px;"></i> Live (Auto-Refresh 15s)
-                </span>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;" id="period-buttons">
+                <button type="button" class="btn btn-outline period-btn active" data-period="24h">24 Stunden</button>
+                <button type="button" class="btn btn-outline period-btn" data-period="7d">1 Woche</button>
+                <button type="button" class="btn btn-outline period-btn" data-period="30d">1 Monat</button>
+                <button type="button" class="btn btn-outline period-btn" data-period="90d">3 Monate</button>
             </div>
         </div>
 
         <main class="main-content">
             <% if (!live.botReady) { %>
                 <div class="alert alert-error">
-                    <i class="fa-solid fa-triangle-exclamation"></i> Der Discord-Bot ist aktuell offline – Live-Daten können erst angezeigt werden, sobald der Bot verbunden ist.
+                    <i class="fa-solid fa-triangle-exclamation"></i> Der Discord-Bot ist aktuell offline – es werden nur bisher protokollierte Daten angezeigt.
                 </div>
             <% } %>
 
-            <!-- LIVE JETZT -->
+            <% const activeStat = history.periodStats[history.selectedPeriod] || history.periodStats['24h']; %>
+
             <div class="stats-grid" style="margin-bottom: 24px;">
                 <div class="stat-card">
-                    <div class="stat-title"><i class="fa-solid fa-circle" style="color: #22c55e;"></i> Gerade Online</div>
-                    <div class="stat-value" id="live-online"><%= live.activeOnline %></div>
-                    <div style="font-size: 12px; color: var(--text-muted);" id="live-online-sub">
-                        von <%= live.totalMembers %> · 🟢 <%= live.onlineCount %> · 🌙 <%= live.idleCount %> · ⛔ <%= live.dndCount %>
+                    <div class="stat-title">Jetzt Online / Peak</div>
+                    <div class="stat-value" id="kpi-online"><%= live.activeOnline %></div>
+                    <div style="font-size: 12px; color: var(--text-muted);" id="kpi-online-sub">
+                        Unique (<span class="period-label"><%= activeStat.label %></span>): <%= activeStat.uniqueOnline %> · Peak <%= activeStat.peakOnline %>
                     </div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-title"><i class="fa-solid fa-microphone" style="color: #38bdf8;"></i> In Voice-Channels</div>
-                    <div class="stat-value" id="live-voice"><%= live.voiceCount %></div>
-                    <div style="font-size: 12px; color: var(--text-muted);" id="live-voice-sub">
-                        in <%= live.voiceChannels.length %> aktiven Channels
+                    <div class="stat-title">In Voice / Zeitraum</div>
+                    <div class="stat-value" id="kpi-voice"><%= live.voiceCount %></div>
+                    <div style="font-size: 12px; color: var(--text-muted);" id="kpi-voice-sub">
+                        Unique (<span class="period-label"><%= activeStat.label %></span>): <%= activeStat.uniqueVoice %> · Peak <%= activeStat.peakVoice %>
                     </div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-title"><i class="fa-solid fa-gamepad" style="color: #f97316;"></i> Spielen gerade</div>
-                    <div class="stat-value" id="live-playing"><%= live.playingCount %></div>
-                    <div style="font-size: 12px; color: var(--text-muted);" id="live-playing-sub">
-                        <%= live.liveGames.length %> verschiedene Spiele
+                    <div class="stat-title">Spielen / Zeitraum</div>
+                    <div class="stat-value" id="kpi-playing"><%= live.playingCount %></div>
+                    <div style="font-size: 12px; color: var(--text-muted);" id="kpi-playing-sub">
+                        Unique (<span class="period-label"><%= activeStat.label %></span>): <%= activeStat.uniquePlaying %> · Peak <%= activeStat.peakPlaying %>
                     </div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-title"><i class="fa-solid fa-database" style="color: #a855f7;"></i> Wrapped 2027 Tracker</div>
-                    <div class="stat-value" style="font-size: 24px; color: #86efac;">Aktiv</div>
-                    <div style="font-size: 12px; color: var(--text-muted);">
-                        Snapshots alle 5 Min · Präsenz jede Min
+                    <div class="stat-title">Voice-Zeit Gesamt</div>
+                    <div class="stat-value" style="font-size: 26px;" id="kpi-voice-time"><%= formatVoiceDuration(activeStat.totalVoiceMinutes) %></div>
+                    <div style="font-size: 12px; color: var(--text-muted);" id="kpi-voice-time-sub">
+                        Ø Online: <span id="kpi-avg-online"><%= activeStat.avgOnline %></span>
                     </div>
                 </div>
             </div>
 
-            <!-- ZEITRÄUME: 24h, 1 Woche, 1 Monat, 3 Monate -->
             <div class="panel">
-                <h2><i class="fa-solid fa-clock-rotate-left" style="color: var(--accent-color);"></i> Aktivität nach Zeitraum (Protokolliert)</h2>
-                <div class="table-responsive">
-                    <table class="table">
-                        <thead>
-                            <tr>
-                                <th>Zeitraum</th>
-                                <th>Unique Online</th>
-                                <th>Peak / Ø Online</th>
-                                <th>Unique Voice</th>
-                                <th>Voice-Zeit (Gesamt)</th>
-                                <th>Unique Spieler</th>
-                            </tr>
-                        </thead>
-                        <tbody id="period-table-body">
-                            <% ['24h', '7d', '30d', '90d'].forEach(key => { const p = history.periodStats[key]; %>
-                                <tr>
-                                    <td><strong><%= p.label %></strong></td>
-                                    <td><strong style="color: #86efac;"><%= p.uniqueOnline %></strong> User</td>
-                                    <td><%= p.peakOnline %> Peak · Ø <%= p.avgOnline %></td>
-                                    <td><strong style="color: #7dd3fc;"><%= p.uniqueVoice %></strong> User (Peak <%= p.peakVoice %>)</td>
-                                    <td><%= formatVoiceDuration(p.totalVoiceMinutes) %></td>
-                                    <td><strong style="color: #fdba74;"><%= p.uniquePlaying %></strong> Spieler</td>
-                                </tr>
-                            <% }) %>
-                        </tbody>
-                    </table>
-                </div>
-                <div style="margin-top: 12px; font-size: 12px; color: var(--text-muted);">
-                    Hinweis: Die Werte bauen sich ab Aktivierung kontinuierlich über die laufenden 1-Minuten- und 5-Minuten-Protokolle auf und fließen direkt in das Wrapped 2027 ein.
-                </div>
-            </div>
-
-            <!-- LIVE DETAILS: VOICE & GAMES -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; margin-bottom: 24px;">
-                <div class="panel" style="margin-bottom: 0;">
-                    <h2><i class="fa-solid fa-volume-high" style="color: #38bdf8;"></i> Aktive Voice-Channels</h2>
-                    <div id="live-voice-list">
-                        <% if (live.voiceChannels.length > 0) { %>
-                            <% live.voiceChannels.forEach(ch => { %>
-                                <div style="padding: 12px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); margin-bottom: 10px;">
-                                    <div style="display: flex; justify-content: space-between; font-weight: 600; font-size: 14px; margin-bottom: 8px;">
-                                        <span><%= ch.name %> <%= ch.isAfk ? '(AFK)' : '' %></span>
-                                        <span style="color: #7dd3fc;"><%= ch.members.length %></span>
-                                    </div>
-                                    <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-                                        <% ch.members.forEach(m => { %>
-                                            <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: rgba(0,0,0,0.25); border: 1px solid var(--glass-border);">
-                                                <img src="<%= m.avatarUrl %>" alt="" style="width: 18px; height: 18px; border-radius: 50%;">
-                                                <%= m.username %>
-                                            </span>
-                                        <% }) %>
-                                    </div>
-                                </div>
-                            <% }) %>
-                        <% } else { %>
-                            <div style="color: var(--text-muted); font-size: 14px;">Aktuell ist niemand in einem Voice-Channel.</div>
-                        <% } %>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
+                    <h2 style="margin: 0;"><i class="fa-solid fa-chart-line" style="color: var(--accent-color);"></i> Aktivitätsverlauf (<span id="chart-period-title"><%= activeStat.label %></span>)</h2>
+                    <div style="display: flex; gap: 14px; font-size: 12px; color: var(--text-muted);">
+                        <span style="display: inline-flex; align-items: center; gap: 6px;"><span style="width: 10px; height: 10px; border-radius: 50%; background: #f97316; display: inline-block;"></span> Online</span>
+                        <span style="display: inline-flex; align-items: center; gap: 6px;"><span style="width: 10px; height: 10px; border-radius: 50%; background: #38bdf8; display: inline-block;"></span> Voice</span>
+                        <span style="display: inline-flex; align-items: center; gap: 6px;"><span style="width: 10px; height: 10px; border-radius: 50%; background: #22c55e; display: inline-block;"></span> Spielen</span>
                     </div>
                 </div>
 
-                <div class="panel" style="margin-bottom: 0;">
-                    <h2><i class="fa-solid fa-gamepad" style="color: var(--accent-color);"></i> Aktuell gespielte Spiele</h2>
-                    <div id="live-games-list">
-                        <% if (live.liveGames.length > 0) { %>
-                            <% live.liveGames.forEach(g => { %>
-                                <div style="padding: 12px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); margin-bottom: 10px;">
-                                    <div style="display: flex; justify-content: space-between; font-weight: 600; font-size: 14px; margin-bottom: 6px;">
-                                        <span><%= g.gameName %></span>
-                                        <span style="color: #fdba74;"><%= g.players.length %> Spieler</span>
-                                    </div>
-                                    <div style="font-size: 12px; color: var(--text-muted);">
-                                        <%= g.players.map(p => p.username).join(', ') %>
-                                    </div>
-                                </div>
-                            <% }) %>
-                        <% } else { %>
-                            <div style="color: var(--text-muted); font-size: 14px;">
-                                Aktuell wird kein Spiel erkannt. (Hinweis: Im Discord Developer Portal muss für den Bot der <strong>Presence Intent</strong> aktiviert sein.)
-                            </div>
-                        <% } %>
+                <div style="position: relative; width: 100%; height: 340px;">
+                    <canvas id="status-chart" style="width: 100%; height: 100%; display: block;"></canvas>
+                    <div id="chart-tooltip" style="display: none; position: absolute; pointer-events: none; background: #0b0f17; border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 8px 12px; font-size: 12px; color: #f8fafc; z-index: 10; white-space: nowrap;"></div>
+                    <div id="chart-empty" style="display: none; position: absolute; inset: 0; align-items: center; justify-content: center; color: var(--text-muted); font-size: 14px;">
+                        Noch keine Verlaufsdaten für diesen Zeitraum – der Bot protokolliert automatisch alle 5 Minuten.
                     </div>
-                </div>
-            </div>
-
-            <!-- 24h VERLAUF -->
-            <div class="panel">
-                <h2><i class="fa-solid fa-chart-area" style="color: #22c55e;"></i> 24-Stunden-Verlauf (Online &amp; Voice)</h2>
-                <div id="snapshots-container" style="display: flex; align-items: flex-end; gap: 3px; height: 120px; padding-top: 12px; overflow-x: auto;">
-                    <% if (history.recentSnapshots.length > 0) { %>
-                        <%
-                            const snaps = history.recentSnapshots.slice(-72);
-                            const maxOnline = Math.max(1, ...snaps.map(s => s.activeOnline));
-                        %>
-                        <% snaps.forEach(s => {
-                            const hPct = Math.max(6, Math.round((s.activeOnline / maxOnline) * 100));
-                            const tLabel = new Date(s.timestamp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-                        %>
-                            <div title="<%= tLabel %> Uhr · <%= s.activeOnline %> Online · <%= s.voice_count %> Voice · <%= s.playing_count %> Spielen"
-                                 style="flex: 1; min-width: 6px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px;">
-                                <div style="height: <%= hPct %>%; background: linear-gradient(180deg, #f97316, rgba(249,115,22,0.45)); border-radius: 3px 3px 0 0;"></div>
-                            </div>
-                        <% }) %>
-                    <% } else { %>
-                        <div style="color: var(--text-muted); font-size: 14px;">Noch keine Snapshots vorhanden – der erste wird wenige Sekunden nach Bot-Start gespeichert.</div>
-                    <% } %>
                 </div>
             </div>
         </main>
         <%- include('partials/footer') %>
     </div>
 
+    <style>
+        .period-btn.active {
+            background: var(--accent-color) !important;
+            border-color: var(--accent-color) !important;
+            color: #ffffff !important;
+        }
+    </style>
+
     <script>
+        let currentPeriod = '<%= history.selectedPeriod %>';
+        let currentData = <%- JSON.stringify({ live, history }) %>;
+
         function fmtVoice(mins) {
             const m = Math.max(0, Math.floor(mins || 0));
             const h = Math.floor(m / 60);
@@ -174,87 +96,163 @@
             return h === 0 ? `${r} Min.` : `${h} Std. ${r} Min.`;
         }
 
-        function esc(str) {
-            const d = document.createElement('div');
-            d.textContent = str || '';
-            return d.innerHTML;
+        function updateKpis(data) {
+            const { live, history } = data;
+            const p = history.periodStats[currentPeriod] || history.periodStats['24h'];
+
+            document.getElementById('kpi-online').textContent = live.activeOnline;
+            document.getElementById('kpi-online-sub').textContent = `Unique (${p.label}): ${p.uniqueOnline} · Peak ${p.peakOnline}`;
+
+            document.getElementById('kpi-voice').textContent = live.voiceCount;
+            document.getElementById('kpi-voice-sub').textContent = `Unique (${p.label}): ${p.uniqueVoice} · Peak ${p.peakVoice}`;
+
+            document.getElementById('kpi-playing').textContent = live.playingCount;
+            document.getElementById('kpi-playing-sub').textContent = `Unique (${p.label}): ${p.uniquePlaying} · Peak ${p.peakPlaying}`;
+
+            document.getElementById('kpi-voice-time').textContent = fmtVoice(p.totalVoiceMinutes);
+            document.getElementById('kpi-avg-online').textContent = p.avgOnline;
+            document.getElementById('chart-period-title').textContent = p.label;
         }
 
-        setInterval(async () => {
+        function drawChart(series) {
+            const canvas = document.getElementById('status-chart');
+            const emptyEl = document.getElementById('chart-empty');
+            const ctx = canvas.getContext('2d');
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const W = Math.max(300, Math.floor(rect.width));
+            const H = Math.max(240, Math.floor(rect.height));
+
+            canvas.width = W * dpr;
+            canvas.height = H * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, W, H);
+
+            if (!series || series.length === 0) {
+                emptyEl.style.display = 'flex';
+                return;
+            }
+            emptyEl.style.display = 'none';
+
+            const padL = 42, padR = 16, padT = 18, padB = 34;
+            const plotW = W - padL - padR;
+            const plotH = H - padT - padB;
+
+            const maxVal = Math.max(
+                4,
+                ...series.map(s => Math.max(s.online || 0, s.voice || 0, s.playing || 0))
+            );
+            const yMax = Math.ceil(maxVal * 1.15);
+
+            // Grid lines & Y labels
+            ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '11px Inter, sans-serif';
+            ctx.textAlign = 'right';
+
+            const steps = 4;
+            for (let i = 0; i <= steps; i++) {
+                const y = padT + (plotH / steps) * i;
+                const val = Math.round(yMax - (yMax / steps) * i);
+                ctx.beginPath();
+                ctx.moveTo(padL, y);
+                ctx.lineTo(W - padR, y);
+                ctx.stroke();
+                ctx.fillText(String(val), padL - 8, y + 4);
+            }
+
+            const getX = (idx) => {
+                if (series.length === 1) return padL + plotW / 2;
+                return padL + (idx / (series.length - 1)) * plotW;
+            };
+            const getY = (val) => padT + plotH - ((val || 0) / yMax) * plotH;
+
+            // X labels (max 8 labels)
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#94a3b8';
+            const stepX = Math.max(1, Math.ceil(series.length / 8));
+            for (let i = 0; i < series.length; i += stepX) {
+                ctx.fillText(series[i].label, getX(i), H - 10);
+            }
+
+            function drawSeries(key, color, fillAlpha) {
+                ctx.beginPath();
+                series.forEach((pt, i) => {
+                    const x = getX(i);
+                    const y = getY(pt[key]);
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                });
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2.2;
+                ctx.stroke();
+
+                if (fillAlpha > 0 && series.length > 1) {
+                    ctx.lineTo(getX(series.length - 1), padT + plotH);
+                    ctx.lineTo(getX(0), padT + plotH);
+                    ctx.closePath();
+                    ctx.fillStyle = fillAlpha;
+                    ctx.fill();
+                }
+
+                series.forEach((pt, i) => {
+                    ctx.beginPath();
+                    ctx.arc(getX(i), getY(pt[key]), series.length > 30 ? 2 : 3.5, 0, Math.PI * 2);
+                    ctx.fillStyle = color;
+                    ctx.fill();
+                });
+            }
+
+            drawSeries('online', '#f97316', 'rgba(249, 115, 22, 0.12)');
+            drawSeries('voice', '#38bdf8', 'rgba(56, 189, 248, 0.08)');
+            drawSeries('playing', '#22c55e', 0);
+
+            canvas._plotMeta = { series, padL, padR, plotW };
+        }
+
+        async function loadPeriod(period) {
+            currentPeriod = period;
+            document.querySelectorAll('.period-btn').forEach(b => {
+                b.classList.toggle('active', b.dataset.period === period);
+            });
             try {
-                const res = await fetch('/api/management/status');
+                const res = await fetch('/api/management/status?period=' + encodeURIComponent(period));
                 if (!res.ok) return;
-                const { live, history } = await res.json();
-
-                document.getElementById('live-online').textContent = live.activeOnline;
-                document.getElementById('live-online-sub').textContent =
-                    `von ${live.totalMembers} · 🟢 ${live.onlineCount} · 🌙 ${live.idleCount} · ⛔ ${live.dndCount}`;
-                document.getElementById('live-voice').textContent = live.voiceCount;
-                document.getElementById('live-voice-sub').textContent =
-                    `in ${live.voiceChannels.length} aktiven Channels`;
-                document.getElementById('live-playing').textContent = live.playingCount;
-                document.getElementById('live-playing-sub').textContent =
-                    `${live.liveGames.length} verschiedene Spiele`;
-
-                const tbody = document.getElementById('period-table-body');
-                if (tbody && history?.periodStats) {
-                    tbody.innerHTML = ['24h', '7d', '30d', '90d'].map(k => {
-                        const p = history.periodStats[k];
-                        return `<tr>
-                            <td><strong>${esc(p.label)}</strong></td>
-                            <td><strong style="color: #86efac;">${p.uniqueOnline}</strong> User</td>
-                            <td>${p.peakOnline} Peak · Ø ${p.avgOnline}</td>
-                            <td><strong style="color: #7dd3fc;">${p.uniqueVoice}</strong> User (Peak ${p.peakVoice})</td>
-                            <td>${fmtVoice(p.totalVoiceMinutes)}</td>
-                            <td><strong style="color: #fdba74;">${p.uniquePlaying}</strong> Spieler</td>
-                        </tr>`;
-                    }).join('');
-                }
-
-                const voiceEl = document.getElementById('live-voice-list');
-                if (voiceEl) {
-                    if (live.voiceChannels.length === 0) {
-                        voiceEl.innerHTML = '<div style="color: var(--text-muted); font-size: 14px;">Aktuell ist niemand in einem Voice-Channel.</div>';
-                    } else {
-                        voiceEl.innerHTML = live.voiceChannels.map(ch => `
-                            <div style="padding: 12px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); margin-bottom: 10px;">
-                                <div style="display: flex; justify-content: space-between; font-weight: 600; font-size: 14px; margin-bottom: 8px;">
-                                    <span>${esc(ch.name)}${ch.isAfk ? ' (AFK)' : ''}</span>
-                                    <span style="color: #7dd3fc;">${ch.members.length}</span>
-                                </div>
-                                <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-                                    ${ch.members.map(m => `
-                                        <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: rgba(0,0,0,0.25); border: 1px solid var(--glass-border);">
-                                            <img src="${esc(m.avatarUrl)}" alt="" style="width: 18px; height: 18px; border-radius: 50%;">
-                                            ${esc(m.username)}
-                                        </span>
-                                    `).join('')}
-                                </div>
-                            </div>
-                        `).join('');
-                    }
-                }
-
-                const gamesEl = document.getElementById('live-games-list');
-                if (gamesEl) {
-                    if (live.liveGames.length === 0) {
-                        gamesEl.innerHTML = '<div style="color: var(--text-muted); font-size: 14px;">Aktuell wird kein Spiel erkannt. (Hinweis: Im Discord Developer Portal muss für den Bot der <strong>Presence Intent</strong> aktiviert sein.)</div>';
-                    } else {
-                        gamesEl.innerHTML = live.liveGames.map(g => `
-                            <div style="padding: 12px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); margin-bottom: 10px;">
-                                <div style="display: flex; justify-content: space-between; font-weight: 600; font-size: 14px; margin-bottom: 6px;">
-                                    <span>${esc(g.gameName)}</span>
-                                    <span style="color: #fdba74;">${g.players.length} Spieler</span>
-                                </div>
-                                <div style="font-size: 12px; color: var(--text-muted);">
-                                    ${g.players.map(p => esc(p.username)).join(', ')}
-                                </div>
-                            </div>
-                        `).join('');
-                    }
-                }
+                currentData = await res.json();
+                updateKpis(currentData);
+                drawChart(currentData.history.series);
             } catch (e) {}
-        }, 15000);
+        }
+
+        document.querySelectorAll('.period-btn').forEach(btn => {
+            btn.addEventListener('click', () => loadPeriod(btn.dataset.period));
+        });
+
+        const canvas = document.getElementById('status-chart');
+        const tooltip = document.getElementById('chart-tooltip');
+        canvas.addEventListener('mousemove', (e) => {
+            const meta = canvas._plotMeta;
+            if (!meta || !meta.series || meta.series.length === 0) return;
+            const rect = canvas.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            if (mx < meta.padL || mx > rect.width - meta.padR) {
+                tooltip.style.display = 'none';
+                return;
+            }
+            const ratio = meta.series.length === 1 ? 0 : (mx - meta.padL) / meta.plotW;
+            const idx = Math.max(0, Math.min(meta.series.length - 1, Math.round(ratio * (meta.series.length - 1))));
+            const pt = meta.series[idx];
+            tooltip.innerHTML = `<strong>${pt.label}</strong><br>Online: ${pt.online} · Voice: ${pt.voice} · Spielen: ${pt.playing}`;
+            tooltip.style.display = 'block';
+            tooltip.style.left = Math.min(rect.width - 190, Math.max(10, mx + 12)) + 'px';
+            tooltip.style.top = '14px';
+        });
+        canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+
+        window.addEventListener('resize', () => drawChart(currentData.history.series));
+        updateKpis(currentData);
+        drawChart(currentData.history.series);
+        setInterval(() => loadPeriod(currentPeriod), 15000);
     </script>
 </body>
 </html>

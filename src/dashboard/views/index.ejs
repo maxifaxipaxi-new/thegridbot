@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="de">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -15,7 +16,13 @@
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
         }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
         body {
             font-family: 'Inter', sans-serif;
             background-color: var(--bg-color);
@@ -26,6 +33,7 @@
             align-items: center;
             justify-content: center;
         }
+
         .container {
             flex: 1;
             display: flex;
@@ -34,6 +42,7 @@
             width: 100%;
             padding: 20px;
         }
+
         .login-card {
             background: var(--surface-color);
             border: 1px solid var(--border-color);
@@ -43,6 +52,7 @@
             max-width: 360px;
             text-align: center;
         }
+
         .logo {
             width: 56px;
             height: 56px;
@@ -51,13 +61,18 @@
             margin: 0 auto 16px;
             display: block;
         }
+
         h1 {
             font-size: 24px;
             font-weight: 800;
             letter-spacing: -0.4px;
             margin-bottom: 24px;
         }
-        h1 span { color: var(--accent-color); }
+
+        h1 span {
+            color: var(--accent-color);
+        }
+
         .alert-box {
             padding: 10px 14px;
             border-radius: 10px;
@@ -66,16 +81,19 @@
             text-align: left;
             line-height: 1.45;
         }
+
         .alert-box-success {
             background: rgba(34, 197, 94, 0.12);
             border: 1px solid rgba(34, 197, 94, 0.3);
             color: #86efac;
         }
+
         .alert-box-error {
             background: rgba(239, 68, 68, 0.12);
             border: 1px solid rgba(239, 68, 68, 0.3);
             color: #fca5a5;
         }
+
         .btn-discord {
             display: flex;
             align-items: center;
@@ -91,15 +109,18 @@
             transition: background-color 0.2s ease;
             width: 100%;
         }
+
         .btn-discord:hover {
             background-color: #4752C4;
         }
+
         .icon-row {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 10px;
             margin-top: 12px;
         }
+
         .btn-icon {
             display: flex;
             align-items: center;
@@ -113,11 +134,13 @@
             font-size: 17px;
             transition: all 0.2s ease;
         }
+
         .btn-icon:hover {
             background: rgba(255, 255, 255, 0.09);
             color: var(--text-main);
             border-color: rgba(249, 115, 22, 0.4);
         }
+
         footer {
             padding: 18px 20px;
             text-align: center;
@@ -126,14 +149,19 @@
             width: 100%;
             border-top: 1px solid var(--border-color);
         }
+
         footer a {
             color: var(--text-muted);
             text-decoration: none;
             margin: 0 8px;
         }
-        footer a:hover { color: var(--text-main); }
+
+        footer a:hover {
+            color: var(--text-main);
+        }
     </style>
 </head>
+
 <body>
     <div class="container">
         <div class="login-card">
@@ -144,26 +172,28 @@
                 <div class="alert-box alert-box-success">
                     Alle deine gespeicherten Daten wurden vollständig gelöscht.
                 </div>
-            <% } %>
-            <% if (locals.error) { %>
-                <div class="alert-box alert-box-error">
-                    Login fehlgeschlagen. Bitte versuche es erneut.
-                </div>
-            <% } %>
+                <% } %>
+                    <% if (locals.error) { %>
+                        <div class="alert-box alert-box-error">
+                            Login fehlgeschlagen. Bitte versuche es erneut.
+                        </div>
+                        <% } %>
 
-            <a href="/auth/discord" class="btn-discord">
-                <i class="fa-brands fa-discord" style="font-size: 18px;"></i>
-                Login mit Discord
-            </a>
+                            <a href="/auth/discord" class="btn-discord">
+                                <i class="fa-brands fa-discord" style="font-size: 18px;"></i>
+                                Login mit Discord
+                            </a>
 
-            <div class="icon-row">
-                <a href="/server" class="btn-icon" title="Community Gameserver" aria-label="Community Gameserver">
-                    <i class="fa-solid fa-server"></i>
-                </a>
-                <a href="/leaderboard" class="btn-icon" title="XP Leaderboard" aria-label="XP Leaderboard">
-                    <i class="fa-solid fa-trophy"></i>
-                </a>
-            </div>
+                            <div class="icon-row">
+                                <a href="/server" class="btn-icon" title="Community Gameserver"
+                                    aria-label="Community Gameserver">
+                                    <i class="fa-solid fa-server"></i>
+                                </a>
+                                <a href="/leaderboard" class="btn-icon" title="XP Leaderboard"
+                                    aria-label="XP Leaderboard">
+                                    <i class="fa-solid fa-trophy"></i>
+                                </a>
+                            </div>
         </div>
     </div>
 
@@ -172,4 +202,5 @@
         <a href="/datenschutz">Datenschutz</a>
     </footer>
 </body>
+
 </html>

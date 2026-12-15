@@ -3,1208 +3,540 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The Grid - Community Gameserver</title>
+    <title>Gameserver - the grid.</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         :root {
-            --bg-color: #0f172a;
-            --accent-color: #f97316;
-            --accent-glow: rgba(249, 115, 22, 0.25);
-            --glass-bg: rgba(255, 255, 255, 0.04);
-            --glass-card: rgba(30, 41, 59, 0.6);
-            --glass-border: rgba(255, 255, 255, 0.08);
-            --glass-border-hover: rgba(249, 115, 22, 0.4);
+            --bg-color: #0b0f17;
+            --surface-color: #131a26;
+            --surface-subtle: rgba(255, 255, 255, 0.03);
+            --accent-color: <%= locals.userAccent || '#f97316' %>;
+            --border-color: rgba(255, 255, 255, 0.08);
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
             --success: #22c55e;
-            --warning: #f59e0b;
             --danger: #ef4444;
-            --cyan: #38bdf8;
         }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             font-family: 'Inter', sans-serif;
             background-color: var(--bg-color);
-            background-image: 
-                radial-gradient(circle at 10% 20%, rgba(249, 115, 22, 0.12), transparent 35%),
-                radial-gradient(circle at 90% 40%, rgba(56, 189, 248, 0.08), transparent 35%),
-                radial-gradient(circle at 50% 90%, rgba(139, 92, 246, 0.06), transparent 40%);
-            background-attachment: fixed;
+            background-image: radial-gradient(circle at 50% 0%, rgba(249, 115, 22, 0.06), transparent 45%);
             color: var(--text-main);
             min-height: 100vh;
             display: flex;
             flex-direction: column;
-            padding: 0;
+            line-height: 1.5;
         }
 
-        /* Navigation Bar */
         .navbar {
-            width: 100%;
-            padding: 16px 32px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: rgba(15, 23, 42, 0.75);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border-bottom: 1px solid var(--glass-border);
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(11, 15, 23, 0.85);
+            backdrop-filter: blur(12px);
             position: sticky;
             top: 0;
-            z-index: 100;
+            z-index: 40;
         }
-
+        .nav-inner {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 12px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
         .brand {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
             text-decoration: none;
             color: var(--text-main);
-        }
-
-        .brand img {
-            width: 36px;
-            height: 36px;
-            border-radius: 10px;
-            box-shadow: 0 4px 12px rgba(249, 115, 22, 0.3);
-        }
-
-        .brand-text {
-            font-size: 22px;
             font-weight: 800;
-            letter-spacing: -0.5px;
+            font-size: 17px;
         }
-
-        .brand-text span {
-            color: var(--accent-color);
-        }
-
-        .nav-links {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-
+        .brand img { width: 28px; height: 28px; border-radius: 7px; object-fit: contain; }
+        .brand span { color: var(--accent-color); }
+        .nav-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
         .nav-link {
-            color: var(--text-muted);
-            text-decoration: none;
-            font-weight: 500;
-            font-size: 14px;
-            padding: 8px 14px;
-            border-radius: 8px;
-            transition: all 0.2s ease;
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-        }
-
-        .nav-link:hover, .nav-link.active {
-            color: var(--text-main);
-            background: rgba(255, 255, 255, 0.08);
-        }
-
-        .nav-btn-admin {
-            color: var(--accent-color);
-            background: rgba(249, 115, 22, 0.12);
-            border: 1px solid rgba(249, 115, 22, 0.3);
+            gap: 7px;
+            padding: 7px 12px;
+            border-radius: 8px;
             text-decoration: none;
-            font-weight: 600;
             font-size: 13px;
-            padding: 8px 16px;
-            border-radius: 8px;
-            transition: all 0.2s ease;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
+            font-weight: 500;
+            color: var(--text-muted);
         }
-
-        .nav-btn-admin:hover {
+        .nav-link:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.06); }
+        .nav-link.active { color: var(--text-main); background: rgba(255, 255, 255, 0.09); }
+        .nav-actions { display: flex; align-items: center; gap: 8px; }
+        .btn-admin {
+            padding: 7px 13px;
+            border-radius: 8px;
             background: var(--accent-color);
             color: #fff;
-            box-shadow: 0 4px 14px var(--accent-glow);
-        }
-
-        /* Main Container */
-        .container {
-            max-width: 1240px;
-            width: 100%;
-            margin: 0 auto;
-            padding: 40px 24px 80px 24px;
-            flex: 1;
-        }
-
-        /* Hero Header */
-        .hero {
-            text-align: center;
-            margin-bottom: 40px;
-        }
-
-        .hero-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 6px 14px;
-            background: rgba(249, 115, 22, 0.1);
-            border: 1px solid rgba(249, 115, 22, 0.25);
-            border-radius: 20px;
-            color: var(--accent-color);
+            text-decoration: none;
             font-size: 13px;
             font-weight: 600;
-            margin-bottom: 16px;
-        }
-
-        .hero-title {
-            font-size: 42px;
-            font-weight: 800;
-            letter-spacing: -1px;
-            margin-bottom: 12px;
-            background: linear-gradient(135deg, #ffffff 40%, var(--text-muted) 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .hero-subtitle {
-            font-size: 17px;
-            color: var(--text-muted);
-            max-width: 680px;
-            margin: 0 auto 28px auto;
-            line-height: 1.6;
-        }
-
-        /* Stats Row */
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 16px;
-            margin-bottom: 36px;
-        }
-
-        .stat-card {
-            background: var(--glass-card);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid var(--glass-border);
-            border-radius: 16px;
-            padding: 20px;
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            gap: 16px;
+            gap: 7px;
         }
-
-        .stat-icon {
-            width: 48px;
-            height: 48px;
-            border-radius: 12px;
-            display: flex;
+        .btn-discord {
+            padding: 7px 13px;
+            border-radius: 8px;
+            background: #5865F2;
+            color: #fff;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .btn-logout {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            text-decoration: none;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 20px;
+            font-size: 14px;
         }
 
-        .stat-icon.orange { background: rgba(249, 115, 22, 0.15); color: var(--accent-color); }
-        .stat-icon.green  { background: rgba(34, 197, 94, 0.15); color: var(--success); }
-        .stat-icon.blue   { background: rgba(56, 189, 248, 0.15); color: var(--cyan); }
-        .stat-icon.purple { background: rgba(168, 85, 247, 0.15); color: #c084fc; }
-
-        .stat-val {
-            font-size: 26px;
-            font-weight: 800;
-            color: var(--text-main);
-            line-height: 1.1;
+        .container {
+            width: 100%;
+            max-width: 960px;
+            margin: 28px auto;
+            padding: 0 20px;
+            flex: 1;
         }
-
-        .stat-lbl {
-            font-size: 13px;
+        .page-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+        .page-head h1 {
+            font-size: 22px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .page-head h1 i { color: var(--accent-color); }
+        .summary-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+        .summary-pill {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 5px 11px;
+            border-radius: 999px;
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
             color: var(--text-muted);
-            margin-top: 4px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
         }
 
-        /* Controls (Filter + Search) */
         .controls-bar {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 16px;
-            margin-bottom: 28px;
+            gap: 12px;
             flex-wrap: wrap;
+            margin-bottom: 18px;
         }
-
-        .filter-group {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-
+        .filter-group { display: flex; gap: 6px; flex-wrap: wrap; }
         .filter-btn {
-            background: var(--glass-card);
-            border: 1px solid var(--glass-border);
+            padding: 6px 12px;
+            border-radius: 8px;
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
             color: var(--text-muted);
-            padding: 8px 16px;
-            border-radius: 10px;
-            font-size: 13px;
+            font-size: 12px;
             font-weight: 600;
             cursor: pointer;
-            transition: all 0.2s ease;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
+            font-family: inherit;
         }
-
-        .filter-btn:hover {
-            color: var(--text-main);
-            background: rgba(255, 255, 255, 0.08);
-            border-color: rgba(255, 255, 255, 0.15);
-        }
-
         .filter-btn.active {
             background: var(--accent-color);
-            color: white;
             border-color: var(--accent-color);
-            box-shadow: 0 4px 14px var(--accent-glow);
+            color: #fff;
         }
-
         .search-box {
-            position: relative;
-            min-width: 260px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 7px 12px;
+            min-width: 230px;
         }
-
+        .search-box i { color: var(--text-muted); font-size: 13px; }
         .search-box input {
-            width: 100%;
-            padding: 10px 16px 10px 38px;
-            background: var(--glass-card);
-            border: 1px solid var(--glass-border);
-            border-radius: 10px;
+            background: transparent;
+            border: none;
             color: var(--text-main);
-            font-size: 14px;
+            font-family: inherit;
+            font-size: 13px;
             outline: none;
-            transition: border-color 0.2s;
+            width: 100%;
         }
 
-        .search-box input:focus {
-            border-color: var(--accent-color);
-            box-shadow: 0 0 0 2px var(--accent-glow);
-        }
-
-        .search-box i {
-            position: absolute;
-            left: 12px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: var(--text-muted);
-            font-size: 14px;
-        }
-
-        /* Server Grid */
         .servers-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-            gap: 24px;
+            grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+            gap: 16px;
         }
-
-        /* Server Card */
+        @media (max-width: 500px) {
+            .servers-grid { grid-template-columns: 1fr; }
+        }
         .server-card {
-            background: var(--glass-card);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid var(--glass-border);
-            border-radius: 20px;
-            padding: 24px;
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 20px;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            position: relative;
-            transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
-            overflow: hidden;
+            gap: 14px;
         }
-
-        .server-card:hover {
-            transform: translateY(-4px);
-            border-color: var(--glass-border-hover);
-            box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.6);
-        }
-
         .card-top {
             display: flex;
+            align-items: center;
             justify-content: space-between;
-            align-items: flex-start;
-            gap: 12px;
-            margin-bottom: 16px;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 10px;
         }
-
         .game-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 5px 12px;
-            border-radius: 8px;
-            font-size: 12px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid var(--glass-border);
-            color: #e2e8f0;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 9px;
+            border-radius: 6px;
+            background: rgba(249, 115, 22, 0.14);
+            color: #fdba74;
         }
-
         .status-badge {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 999px;
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            padding: 5px 12px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 600;
-            background: rgba(0, 0, 0, 0.3);
-            border: 1px solid var(--glass-border);
         }
-
-        .status-badge.online {
-            color: var(--success);
-            border-color: rgba(34, 197, 94, 0.3);
-            background: rgba(34, 197, 94, 0.1);
-        }
-
-        .status-badge.offline {
-            color: var(--danger);
-            border-color: rgba(239, 68, 68, 0.3);
-            background: rgba(239, 68, 68, 0.1);
-        }
-
+        .status-badge.online { background: rgba(34, 197, 94, 0.12); color: #86efac; }
+        .status-badge.offline { background: rgba(239, 68, 68, 0.12); color: #fca5a5; }
+        .status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
         .players-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 5px 12px;
-            border-radius: 20px;
             font-size: 12px;
             font-weight: 600;
-            color: #38bdf8;
+            padding: 3px 9px;
+            border-radius: 999px;
             background: rgba(56, 189, 248, 0.12);
-            border: 1px solid rgba(56, 189, 248, 0.3);
+            color: #7dd3fc;
             cursor: pointer;
-            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
         }
+        .server-title { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+        .server-desc { font-size: 13px; color: var(--text-muted); margin-bottom: 12px; }
 
-        .players-badge:hover {
-            background: rgba(56, 189, 248, 0.25);
-            border-color: #38bdf8;
-            transform: translateY(-1px);
-        }
-
-        /* Minecraft Players Preview Stack */
         .mc-players-preview {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            background: rgba(15, 23, 42, 0.45);
-            border: 1px solid rgba(56, 189, 248, 0.2);
-            border-radius: 12px;
-            padding: 8px 12px;
-            margin-bottom: 16px;
             gap: 10px;
+            margin-bottom: 12px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: var(--surface-subtle);
+            border: 1px solid var(--border-color);
         }
-
-        .avatar-stack {
-            display: flex;
-            align-items: center;
-        }
-
-        .player-avatar-circle {
-            width: 26px;
-            height: 26px;
-            border-radius: 6px;
-            border: 2px solid #1e293b;
-            margin-left: -8px;
-            background: #0f172a;
-            object-fit: cover;
-            transition: transform 0.2s;
-        }
-
-        .player-avatar-circle:first-child {
-            margin-left: 0;
-        }
-
-        .player-avatar-circle:hover {
-            transform: translateY(-2px) scale(1.15);
-            z-index: 5;
-            border-color: #38bdf8;
-        }
-
-        .avatar-more {
-            font-size: 11px;
-            font-weight: 700;
-            color: #38bdf8;
-            background: rgba(56, 189, 248, 0.15);
-            padding: 2px 6px;
-            border-radius: 6px;
-            margin-left: 4px;
-        }
-
+        .avatar-stack { display: flex; align-items: center; gap: 4px; }
+        .player-avatar-circle { width: 24px; height: 24px; border-radius: 5px; }
+        .avatar-more { font-size: 11px; color: var(--text-muted); margin-left: 4px; }
         .btn-who-online {
-            background: none;
-            border: none;
-            color: #38bdf8;
-            font-size: 12px;
+            background: transparent;
+            border: 1px solid var(--border-color);
+            color: #7dd3fc;
+            padding: 4px 9px;
+            border-radius: 6px;
+            font-size: 11px;
             font-weight: 600;
             cursor: pointer;
+            font-family: inherit;
+        }
+
+        .connection-box {
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .address-row, .password-row, .expiration-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12px;
+        }
+        .expiration-banner { color: var(--text-muted); margin-bottom: 10px; }
+        .address-text { font-family: monospace; font-size: 13px; color: var(--text-main); word-break: break-all; }
+        .copy-btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            padding: 4px 9px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            padding: 4px 8px;
-            border-radius: 6px;
-            transition: background 0.2s;
+            gap: 5px;
         }
-
-        .btn-who-online:hover {
-            background: rgba(56, 189, 248, 0.15);
-        }
-
-        /* Collapsible Uptime Section (Statuspage Style) */
-        .uptime-section {
-            margin-top: 14px;
-            margin-bottom: 14px;
-            border-radius: 12px;
-            border: 1px solid var(--glass-border);
-            background: rgba(0, 0, 0, 0.2);
-            overflow: hidden;
-            transition: border-color 0.2s;
-        }
-
-        .uptime-section:hover {
-            border-color: rgba(255, 255, 255, 0.15);
+        .copy-btn:hover { color: var(--text-main); }
+        .copy-btn.copied { color: #86efac; border-color: rgba(34, 197, 94, 0.4); }
+        .additional-info {
+            font-size: 12px;
+            color: var(--text-muted);
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: var(--surface-subtle);
+            margin-bottom: 10px;
         }
 
         .uptime-toggle-btn {
             width: 100%;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 9px 12px;
-            background: none;
-            border: none;
+            background: transparent;
+            border: 1px solid var(--border-color);
             color: var(--text-muted);
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: background 0.2s, color 0.2s;
-        }
-
-        .uptime-toggle-btn:hover {
-            color: var(--text-main);
-            background: rgba(255, 255, 255, 0.03);
-        }
-
-        .uptime-toggle-left {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .uptime-score {
-            font-size: 11px;
-            font-weight: 700;
-            color: var(--success);
-            background: rgba(34, 197, 94, 0.12);
-            padding: 2px 6px;
-            border-radius: 6px;
-            border: 1px solid rgba(34, 197, 94, 0.25);
-        }
-
-        .uptime-arrow {
-            font-size: 11px;
-            transition: transform 0.25s ease;
-        }
-
-        .uptime-arrow.open {
-            transform: rotate(180deg);
-        }
-
-        .uptime-dropdown {
-            padding: 10px 12px 12px 12px;
-            border-top: 1px solid var(--glass-border);
-            background: rgba(15, 23, 42, 0.4);
-            animation: fadeIn 0.2s ease;
-        }
-
-        .uptime-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 11px;
-            margin-bottom: 8px;
-        }
-
-        .uptime-period {
-            color: var(--text-muted);
-            font-weight: 500;
-        }
-
-        .uptime-status-pill {
-            font-size: 11px;
-            font-weight: 600;
-            padding: 2px 6px;
-            border-radius: 4px;
-        }
-
-        .uptime-status-pill.operational {
-            color: #22c55e;
-            background: rgba(34, 197, 94, 0.1);
-        }
-
-        .uptime-status-pill.degraded {
-            color: #f59e0b;
-            background: rgba(245, 158, 11, 0.1);
-        }
-
-        .uptime-bars {
-            display: flex;
-            gap: 3px;
-            align-items: center;
-            height: 28px;
-            margin-bottom: 6px;
-        }
-
-        .uptime-bar {
-            flex: 1;
-            height: 100%;
-            border-radius: 3px;
-            cursor: pointer;
-            transition: transform 0.15s, opacity 0.15s;
-            position: relative;
-        }
-
-        .uptime-bar:hover {
-            transform: scaleY(1.15);
-            opacity: 0.9;
-        }
-
-        .uptime-bar.operational {
-            background: #22c55e;
-        }
-
-        .uptime-bar.degraded {
-            background: #f59e0b;
-        }
-
-        .uptime-bar.down {
-            background: #ef4444;
-        }
-
-        .uptime-bar.none {
-            background: rgba(255, 255, 255, 0.08);
-        }
-
-        .uptime-footer {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 10px;
-            color: #64748b;
-        }
-
-        .uptime-avg-latency {
-            color: #94a3b8;
-            font-weight: 500;
-        }
-
-        /* Players Modal */
-        .modal-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(10, 15, 30, 0.75);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            display: none;
-            align-items: center;
-            justify-content: center;
-            z-index: 1000;
-            padding: 20px;
-            animation: fadeIn 0.2s ease;
-        }
-
-        .modal-card {
-            background: #1e293b;
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
-            border-radius: 18px;
-            max-width: 480px;
-            width: 100%;
-            overflow: hidden;
-            animation: modalSlideUp 0.25s ease;
-        }
-
-        @keyframes modalSlideUp {
-            from { transform: translateY(20px); opacity: 0; }
-            to { transform: translateY(0); opacity: 1; }
-        }
-
-        .modal-header {
-            padding: 18px 20px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-        }
-
-        .modal-title {
-            font-size: 16px;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            color: #f8fafc;
-        }
-
-        .modal-close-btn {
-            background: rgba(255, 255, 255, 0.08);
-            border: none;
-            color: var(--text-muted);
-            width: 32px;
-            height: 32px;
+            padding: 7px 11px;
             border-radius: 8px;
-            font-size: 14px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
             cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: all 0.2s;
+            font-family: inherit;
         }
+        .uptime-toggle-left { display: flex; align-items: center; gap: 7px; }
+        .uptime-score { color: #86efac; font-weight: 700; }
+        .uptime-dropdown { margin-top: 8px; padding: 10px; border-radius: 8px; background: var(--bg-color); border: 1px solid var(--border-color); }
+        .uptime-header, .uptime-footer { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); }
+        .uptime-bars { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; height: 22px; margin: 8px 0; }
+        .uptime-bar { border-radius: 2px; background: rgba(255,255,255,0.08); }
+        .uptime-bar.operational { background: #22c55e; }
+        .uptime-bar.degraded { background: #f59e0b; }
+        .uptime-bar.down { background: #ef4444; }
 
-        .modal-close-btn:hover {
-            color: white;
-            background: rgba(255, 255, 255, 0.16);
-        }
-
-        .modal-body {
-            padding: 20px;
-            max-height: 400px;
-            overflow-y: auto;
-        }
-
-        .player-list-grid {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 10px;
-        }
-
-        .player-item-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            background: rgba(15, 23, 42, 0.6);
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            padding: 8px 12px;
-            border-radius: 10px;
-            transition: border-color 0.2s, background 0.2s;
-        }
-
-        .player-item-row:hover {
-            border-color: rgba(56, 189, 248, 0.3);
-            background: rgba(15, 23, 42, 0.85);
-        }
-
-        .player-info-left {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .player-modal-head {
-            width: 34px;
-            height: 34px;
-            border-radius: 6px;
-            background: #0f172a;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
-        }
-
-        .player-modal-name {
-            font-weight: 600;
-            font-size: 14px;
-            color: #f8fafc;
-        }
-
-        .player-item-right {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .status-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: currentColor;
-            display: inline-block;
-        }
-
-        .status-dot.pulse {
-            box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
-            animation: pulseGreen 2s infinite;
-        }
-
-        @keyframes pulseGreen {
-            0% {
-                transform: scale(0.95);
-                box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
-            }
-            70% {
-                transform: scale(1);
-                box-shadow: 0 0 0 6px rgba(34, 197, 94, 0);
-            }
-            100% {
-                transform: scale(0.95);
-                box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
-            }
-        }
-
-        .server-title {
-            font-size: 20px;
-            font-weight: 700;
-            color: var(--text-main);
-            margin-bottom: 8px;
-            line-height: 1.3;
-        }
-
-        .server-desc {
-            font-size: 14px;
-            color: var(--text-muted);
-            line-height: 1.5;
-            margin-bottom: 18px;
-            flex-grow: 1;
-        }
-
-        /* Expiration Banner */
-        .expiration-banner {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 8px 12px;
-            background: rgba(0, 0, 0, 0.2);
-            border-radius: 10px;
-            border: 1px solid var(--glass-border);
-            font-size: 12px;
-            margin-bottom: 16px;
-        }
-
-        .expiration-label {
-            color: var(--text-muted);
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .badge-permanent {
-            color: var(--cyan);
-            font-weight: 600;
-        }
-
-        .badge-active {
-            color: var(--success);
-            font-weight: 600;
-        }
-
-        .badge-expiring-soon {
-            color: var(--warning);
-            font-weight: 700;
-        }
-
-        .badge-expired {
-            color: var(--danger);
-            font-weight: 700;
-        }
-
-        /* Connect Details */
-        .connection-box {
-            background: rgba(0, 0, 0, 0.35);
-            border: 1px solid var(--glass-border);
-            border-radius: 12px;
-            padding: 12px;
-            margin-bottom: 16px;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-
-        .address-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .address-text {
-            font-family: 'SF Mono', Monaco, Consolas, monospace;
-            font-size: 13px;
-            color: #38bdf8;
-            word-break: break-all;
-            user-select: all;
-        }
-
-        .copy-btn {
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid var(--glass-border);
-            color: var(--text-muted);
-            padding: 6px 10px;
-            border-radius: 8px;
-            cursor: pointer;
-            font-size: 12px;
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            transition: all 0.2s ease;
-            white-space: nowrap;
-        }
-
-        .copy-btn:hover {
-            color: var(--text-main);
-            background: rgba(255, 255, 255, 0.15);
-            border-color: rgba(255, 255, 255, 0.25);
-        }
-
-        .copy-btn.copied {
-            background: rgba(34, 197, 94, 0.2);
-            color: var(--success);
-            border-color: var(--success);
-        }
-
-        .password-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 12px;
-            padding-top: 8px;
-            border-top: 1px dashed rgba(255, 255, 255, 0.08);
-        }
-
-        .password-label {
-            color: var(--text-muted);
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .password-val {
-            font-family: 'SF Mono', Monaco, Consolas, monospace;
-            color: #fb923c;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        /* Additional Info / Notes */
-        .additional-info {
-            background: rgba(249, 115, 22, 0.05);
-            border-left: 3px solid var(--accent-color);
-            border-radius: 0 8px 8px 0;
-            padding: 8px 12px;
-            font-size: 12px;
-            color: #cbd5e1;
-            margin-bottom: 16px;
-            line-height: 1.4;
-        }
-
-        .additional-info strong {
-            color: var(--accent-color);
-            display: block;
-            margin-bottom: 2px;
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        /* Action Buttons */
-        .card-actions {
-            display: flex;
-            gap: 8px;
-            margin-top: auto;
-        }
-
+        .card-actions { display: flex; gap: 8px; }
         .btn-connect {
             flex: 1;
+            padding: 9px 14px;
+            border-radius: 8px;
             background: var(--accent-color);
-            color: white;
+            color: #fff;
             text-decoration: none;
-            padding: 10px 14px;
-            border-radius: 10px;
             font-size: 13px;
             font-weight: 600;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            transition: all 0.2s ease;
             border: none;
             cursor: pointer;
-        }
-
-        .btn-connect:hover {
-            background: #ea580c;
-            box-shadow: 0 4px 14px var(--accent-glow);
-        }
-
-        .btn-refresh {
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid var(--glass-border);
-            color: var(--text-muted);
-            width: 40px;
-            height: 40px;
-            border-radius: 10px;
+            font-family: inherit;
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            gap: 7px;
+        }
+        .btn-connect:hover { background: #ea580c; }
+        .btn-refresh {
+            width: 38px;
+            border-radius: 8px;
+            background: var(--surface-subtle);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
             cursor: pointer;
-            transition: all 0.2s;
         }
+        .btn-refresh.spinning i { animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
 
-        .btn-refresh:hover {
-            color: var(--text-main);
-            background: rgba(255, 255, 255, 0.15);
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 200;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
         }
-
-        .btn-refresh.spinning i {
-            animation: spin 1s linear infinite;
+        .modal-card {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            width: 100%;
+            max-width: 440px;
+            overflow: hidden;
         }
-
-        @keyframes spin {
-            100% { transform: rotate(360deg); }
+        .modal-header {
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
         }
+        .modal-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+        .modal-close-btn { background: transparent; border: none; color: var(--text-muted); cursor: pointer; font-size: 16px; }
+        .modal-body { padding: 16px 18px; max-height: 60vh; overflow-y: auto; }
+        .player-list-grid { display: flex; flex-direction: column; gap: 8px; }
+        .player-item-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 8px; background: var(--surface-subtle); }
+        .player-info-left { display: flex; align-items: center; gap: 10px; }
+        .player-modal-head { width: 28px; height: 28px; border-radius: 6px; }
+        .player-modal-name { font-size: 13px; font-weight: 600; }
+        .player-item-right { display: flex; gap: 6px; }
 
-        /* Empty State */
-        .empty-state {
-            grid-column: 1 / -1;
+        footer {
+            padding: 18px 20px;
             text-align: center;
-            padding: 60px 20px;
-            background: var(--glass-card);
-            border: 1px dashed var(--glass-border);
-            border-radius: 20px;
-        }
-
-        .empty-icon {
-            font-size: 48px;
             color: var(--text-muted);
-            margin-bottom: 16px;
+            font-size: 12px;
+            border-top: 1px solid var(--border-color);
         }
-
-        /* Footer */
-        .footer {
-            text-align: center;
-            padding: 32px 20px;
-            border-top: 1px solid var(--glass-border);
-            color: var(--text-muted);
-            font-size: 13px;
-            background: rgba(15, 23, 42, 0.6);
-        }
-
-        .footer a {
-            color: var(--cyan);
-            text-decoration: none;
-        }
-
-        .footer a:hover {
-            text-decoration: underline;
-        }
-
-        /* Responsive */
-        @media (max-width: 768px) {
-            .navbar {
-                padding: 14px 20px;
-            }
-            .hero-title {
-                font-size: 30px;
-            }
-            .hero-subtitle {
-                font-size: 15px;
-            }
-            .controls-bar {
-                flex-direction: column;
-                align-items: stretch;
-            }
-            .search-box {
-                width: 100%;
-            }
-            .servers-grid {
-                grid-template-columns: 1fr;
-            }
-        }
+        footer a { color: var(--text-muted); text-decoration: none; margin: 0 10px; }
+        footer a:hover { color: var(--text-main); }
     </style>
 </head>
 <body>
-
-    <!-- Navigation -->
     <nav class="navbar">
-        <a href="/" class="brand">
-            <img src="/public/logo.png" alt="the grid. logo" onerror="this.style.display='none'">
-            <div class="brand-text">the <span>grid.</span></div>
-        </a>
+        <div class="nav-inner">
+            <a href="<%= user ? '/dashboard' : '/' %>" class="brand">
+                <img src="/public/logo.png" alt="the grid.">
+                <span>the <span>grid.</span></span>
+            </a>
 
-        <div class="nav-links">
-            <a href="/leaderboard" class="nav-link">
-                <i class="fa-solid fa-trophy"></i> <span>Leaderboard</span>
-            </a>
-            <a href="/server" class="nav-link active">
-                <i class="fa-solid fa-server"></i> <span>Gameserver</span>
-            </a>
+            <div class="nav-links">
+                <% if (user) { %>
+                    <a href="/dashboard" class="nav-link"><i class="fa-solid fa-house"></i> Übersicht</a>
+                <% } else { %>
+                    <a href="/" class="nav-link"><i class="fa-solid fa-house"></i> Startseite</a>
+                <% } %>
+                <% if (locals.wrappedEnabled) { %>
+                    <a href="/recap" class="nav-link"><i class="fa-solid fa-wand-magic-sparkles"></i> Recap</a>
+                <% } %>
+                <a href="/leaderboard" class="nav-link"><i class="fa-solid fa-trophy"></i> Leaderboard</a>
+                <a href="/server" class="nav-link active"><i class="fa-solid fa-server"></i> Gameserver</a>
+            </div>
+
+            <div class="nav-actions">
+                <% if (locals.canAccessAdmin) { %>
+                    <a href="/management" class="btn-admin"><i class="fa-solid fa-sliders"></i> Management</a>
+                <% } %>
+                <% if (user) { %>
+                    <a href="/logout" class="btn-logout" title="Abmelden" aria-label="Abmelden"><i class="fa-solid fa-right-from-bracket"></i></a>
+                <% } else { %>
+                    <a href="/auth/discord" class="btn-discord"><i class="fa-brands fa-discord"></i> Login</a>
+                <% } %>
+            </div>
         </div>
     </nav>
 
-    <!-- Content -->
     <main class="container">
-        <!-- Hero Section -->
-        <header class="hero">
-            <div class="hero-badge">
-                <i class="fa-solid fa-gamepad"></i> the grid. Community Gaming Hub
+        <header class="page-head">
+            <h1><i class="fa-solid fa-server"></i> Community Gameserver</h1>
+            <div class="summary-pills">
+                <span class="summary-pill"><i class="fa-solid fa-server" style="color: var(--accent-color);"></i> <%= servers ? servers.length : 0 %> Server</span>
+                <span class="summary-pill"><i class="fa-solid fa-signal" style="color: var(--success);"></i> <span id="online-counter"><%= servers ? servers.filter(s => s.status && s.status.online).length : 0 %></span> Online</span>
             </div>
-            <h1 class="hero-title">Offizielle Community-Gameserver</h1>
-            <p class="hero-subtitle">
-                Hier findest du alle laufenden Server unserer Community mit Live-Online-Status, Verbindungsdaten, Laufzeiten und Setup-Hinweisen. Tritt bei und zocke mit uns!
-            </p>
         </header>
 
-        <!-- Stats Overview -->
-        <section class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-icon orange">
-                    <i class="fa-solid fa-server"></i>
-                </div>
-                <div>
-                    <div class="stat-val"><%= servers ? servers.length : 0 %></div>
-                    <div class="stat-lbl">Aktive Gameserver</div>
-                </div>
-            </div>
-
-            <div class="stat-card">
-                <div class="stat-icon green">
-                    <i class="fa-solid fa-signal"></i>
-                </div>
-                <div>
-                    <div class="stat-val" id="online-counter">
-                        <%= servers ? servers.filter(s => s.status && s.status.online).length : 0 %>
-                    </div>
-                    <div class="stat-lbl">Online erreichbar</div>
-                </div>
-            </div>
-
-            <div class="stat-card">
-                <div class="stat-icon blue">
-                    <i class="fa-solid fa-users"></i>
-                </div>
-                <div>
-                    <div class="stat-val">Free & Open</div>
-                    <div class="stat-lbl">Für alle Community-Mitglieder</div>
-                </div>
-            </div>
-
-            <div class="stat-card">
-                <div class="stat-icon purple">
-                    <i class="fa-solid fa-bolt"></i>
-                </div>
-                <div>
-                    <div class="stat-val">/servers</div>
-                    <div class="stat-lbl">Auch direkt im Discord Bot</div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Controls: Filters & Search -->
         <div class="controls-bar">
             <div class="filter-group" id="filter-buttons">
-                <button type="button" class="filter-btn active" data-filter="all">
-                    <i class="fa-solid fa-border-all"></i> Alle Spiele (<%= servers ? servers.length : 0 %>)
-                </button>
-                <% 
+                <button type="button" class="filter-btn active" data-filter="all">Alle (<%= servers ? servers.length : 0 %>)</button>
+                <%
                   const gameTypes = [];
                   if (servers) {
                     servers.forEach(s => {
-                      if (s.game_type && !gameTypes.includes(s.game_type)) {
-                        gameTypes.push(s.game_type);
-                      }
+                      if (s.game_type && !gameTypes.includes(s.game_type)) gameTypes.push(s.game_type);
                     });
                   }
                   gameTypes.forEach(gt => {
                     const count = servers.filter(s => s.game_type === gt).length;
                 %>
-                    <button type="button" class="filter-btn" data-filter="<%= gt.toLowerCase() %>">
-                        <%= gt %> (<%= count %>)
-                    </button>
+                    <button type="button" class="filter-btn" data-filter="<%= gt.toLowerCase() %>"><%= gt %> (<%= count %>)</button>
                 <% }); %>
             </div>
 
             <div class="search-box">
                 <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="text" id="server-search" placeholder="Server nach Name, Spiel oder IP filtern...">
+                <input type="text" id="server-search" placeholder="Suchen...">
             </div>
         </div>
 
-        <!-- Servers Grid -->
         <section class="servers-grid" id="servers-grid">
             <% if (!servers || servers.length === 0) { %>
-                <div class="empty-state">
-                    <div class="empty-icon"><i class="fa-solid fa-server"></i></div>
-                    <h3>Aktuell sind keine Gameserver eingetragen</h3>
-                    <p style="color: var(--text-muted); margin-top: 8px;">
-                        Schau bald wieder vorbei oder schlage unserem Team auf Discord einen neuen Server vor!
-                    </p>
+                <div style="grid-column: 1 / -1; background: var(--surface-color); border: 1px solid var(--border-color); border-radius: 14px; padding: 40px; text-align: center; color: var(--text-muted);">
+                    Aktuell sind keine Gameserver eingetragen.
                 </div>
             <% } else { %>
-                <% servers.forEach(s => { 
+                <% servers.forEach(s => {
                     const isOnline = s.status && s.status.online;
                     const latency = s.status && s.status.latency ? s.status.latency + 'ms' : '';
                     const fullAddress = s.port ? `${s.host}:${s.port}` : s.host;
                     const exp = s.expiration;
+                    const isMinecraft = (s.game_type || '').toLowerCase().includes('minecraft');
                 %>
-                    <article class="server-card" 
-                             data-game="<%= (s.game_type || '').toLowerCase() %>" 
+                    <article class="server-card"
+                             data-game="<%= (s.game_type || '').toLowerCase() %>"
                              data-name="<%= (s.name || '').toLowerCase() %>"
                              data-host="<%= fullAddress.toLowerCase() %>"
                              id="server-card-<%= s.id %>">
-                        
                         <div>
                             <div class="card-top">
-                                <span class="game-badge">
-                                    <i class="fa-solid fa-gamepad"></i> <%= s.game_type %>
-                                </span>
-
-                                <div style="display: flex; align-items: center; gap: 8px;">
-                                    <% const isMinecraft = (s.game_type || '').toLowerCase().includes('minecraft'); %>
+                                <span class="game-badge"><i class="fa-solid fa-gamepad"></i> <%= s.game_type %></span>
+                                <div style="display: flex; align-items: center; gap: 6px;">
                                     <% if (isMinecraft) { %>
-                                        <span class="players-badge" id="players-badge-<%= s.id %>" onclick="openPlayersModal(<%= s.id %>)" title="Klicken für Spielerliste" style="<%= (isOnline && s.status && s.status.players) ? '' : 'display: none;' %>">
+                                        <span class="players-badge" id="players-badge-<%= s.id %>" onclick="openPlayersModal(<%= s.id %>)" style="<%= (isOnline && s.status && s.status.players) ? '' : 'display: none;' %>">
                                             <i class="fa-solid fa-users"></i>
                                             <span class="players-count"><%= (s.status && s.status.players) ? `${s.status.players.online}/${s.status.players.max}` : '0/0' %></span>
                                         </span>
                                     <% } %>
-
                                     <span class="status-badge <%= isOnline ? 'online' : 'offline' %>" id="status-badge-<%= s.id %>">
-                                        <span class="status-dot <%= isOnline ? 'pulse' : '' %>"></span>
-                                        <span class="status-text">
-                                            <%= isOnline ? `Online ${latency ? '(' + latency + ')' : ''}` : 'Offline' %>
-                                        </span>
+                                        <span class="status-dot"></span>
+                                        <span class="status-text"><%= isOnline ? `Online${latency ? ' (' + latency + ')' : ''}` : 'Offline' %></span>
                                     </span>
                                 </div>
                             </div>
 
                             <h2 class="server-title"><%= s.name %></h2>
-
                             <% if (s.description) { %>
                                 <p class="server-desc"><%= s.description %></p>
-                            <% } else { %>
-                                <p class="server-desc" style="font-style: italic; color: #64748b;">Keine weitere Beschreibung angegeben.</p>
                             <% } %>
 
-                            <% if (isMinecraft) { 
+                            <% if (isMinecraft) {
                                 const sample = (s.status && s.status.players && s.status.players.sample) ? s.status.players.sample : [];
                                 const hasPlayers = isOnline && s.status && s.status.players && s.status.players.online > 0;
                             %>
                                 <div class="mc-players-preview" id="mc-players-preview-<%= s.id %>" style="<%= hasPlayers ? '' : 'display: none;' %>">
-                                    <div class="avatar-stack" onclick="openPlayersModal(<%= s.id %>)" title="Klicken für Spielerliste" style="cursor: pointer;">
+                                    <div class="avatar-stack" onclick="openPlayersModal(<%= s.id %>)" style="cursor: pointer;">
                                         <% sample.slice(0, 5).forEach(p => { %>
                                             <img src="https://mc-heads.net/avatar/<%= encodeURIComponent(p.name) %>/32" alt="<%= p.name %>" title="<%= p.name %>" class="player-avatar-circle" onerror="handleAvatarError(this, '<%= encodeURIComponent(p.name) %>')">
                                         <% }); %>
@@ -1212,24 +544,15 @@
                                             <span class="avatar-more">+<%= s.status.players.online - sample.slice(0, 5).length %></span>
                                         <% } %>
                                     </div>
-                                    <button type="button" class="btn-who-online" onclick="openPlayersModal(<%= s.id %>)">
-                                        <i class="fa-solid fa-users-viewfinder"></i> <span>Wer ist online?</span>
-                                    </button>
+                                    <button type="button" class="btn-who-online" onclick="openPlayersModal(<%= s.id %>)">Spieler</button>
                                 </div>
                             <% } %>
 
-                            <!-- Expiration Banner -->
                             <div class="expiration-banner">
-                                <div class="expiration-label">
-                                    <i class="fa-regular fa-clock"></i>
-                                    <span>Laufzeit:</span>
-                                </div>
-                                <div class="<%= exp.badgeClass %>" title="<%= exp.dateFormatted %>">
-                                    <%= exp.text %>
-                                </div>
+                                <span><i class="fa-regular fa-clock"></i> Laufzeit</span>
+                                <span title="<%= exp.dateFormatted %>"><%= exp.text %></span>
                             </div>
 
-                            <!-- Connection Details Box -->
                             <div class="connection-box">
                                 <div class="address-row">
                                     <span class="address-text" id="host-text-<%= s.id %>"><%= fullAddress %></span>
@@ -1237,104 +560,70 @@
                                         <i class="fa-regular fa-copy"></i> <span>Kopieren</span>
                                     </button>
                                 </div>
-
                                 <div class="password-row">
-                                    <div class="password-label">
-                                        <i class="fa-solid fa-key"></i> Passwort:
-                                    </div>
-                                    <div class="password-val">
+                                    <span style="color: var(--text-muted);"><i class="fa-solid fa-key"></i> Passwort</span>
+                                    <div style="display: flex; align-items: center; gap: 6px;">
                                         <% if (s.password && s.password.trim().length > 0) { %>
                                             <span id="pwd-text-<%= s.id %>" data-pwd="<%= s.password %>">••••••••</span>
-                                            <button type="button" class="copy-btn" style="padding: 2px 6px; font-size: 11px;" onclick="togglePassword(<%= s.id %>, this)">
-                                                <i class="fa-regular fa-eye"></i>
-                                            </button>
-                                            <button type="button" class="copy-btn" style="padding: 2px 6px; font-size: 11px;" onclick="copyToClipboard('<%= s.password %>', this)">
-                                                <i class="fa-regular fa-copy"></i>
-                                            </button>
+                                            <button type="button" class="copy-btn" onclick="togglePassword(<%= s.id %>, this)"><i class="fa-regular fa-eye"></i></button>
+                                            <button type="button" class="copy-btn" onclick="copyToClipboard('<%= s.password %>', this)"><i class="fa-regular fa-copy"></i></button>
                                         <% } else { %>
-                                            <span style="color: var(--text-muted); font-size: 12px;">Kein Passwort</span>
+                                            <span style="color: var(--text-muted);">Keins</span>
                                         <% } %>
                                     </div>
                                 </div>
                             </div>
 
-                            <!-- Additional Info / Instructions -->
                             <% if (s.additional_info && s.additional_info.trim().length > 0) { %>
-                                <div class="additional-info">
-                                    <strong><i class="fa-solid fa-circle-info"></i> Hinweise & Setup</strong>
-                                    <%= s.additional_info %>
-                                </div>
+                                <div class="additional-info"><i class="fa-solid fa-circle-info"></i> <%= s.additional_info %></div>
                             <% } %>
 
-                            <!-- Embedded Server Data for Client -->
                             <script id="server-data-<%= s.id %>" type="application/json"><%- JSON.stringify(s) %></script>
 
-                            <!-- Collapsible Uptime Section (Statuspage Style) -->
                             <div class="uptime-section">
                                 <button type="button" class="uptime-toggle-btn" onclick="toggleUptime(<%= s.id %>)" id="uptime-btn-<%= s.id %>">
                                     <span class="uptime-toggle-left">
                                         <i class="fa-solid fa-chart-simple"></i>
-                                        <span>Uptime & Verlauf</span>
-                                        <span class="uptime-score" id="uptime-score-<%= s.id %>">
-                                            <%= (s.uptimeHistory && typeof s.uptimeHistory.overallPercent === 'number') ? s.uptimeHistory.overallPercent : 100 %>%
-                                        </span>
+                                        <span>24h Uptime</span>
+                                        <span class="uptime-score" id="uptime-score-<%= s.id %>"><%= (s.uptimeHistory && typeof s.uptimeHistory.overallPercent === 'number') ? s.uptimeHistory.overallPercent : 100 %>%</span>
                                     </span>
-                                    <i class="fa-solid fa-chevron-down uptime-arrow" id="uptime-arrow-<%= s.id %>"></i>
+                                    <i class="fa-solid fa-chevron-down" id="uptime-arrow-<%= s.id %>"></i>
                                 </button>
-
                                 <div class="uptime-dropdown" id="uptime-dropdown-<%= s.id %>" style="display: none;">
                                     <div class="uptime-header">
-                                        <span class="uptime-period">Verfügbarkeit (letzte 24 Stunden)</span>
-                                        <span class="uptime-status-pill <%= (s.uptimeHistory && s.uptimeHistory.overallPercent >= 99) ? 'operational' : 'degraded' %>" id="uptime-pill-<%= s.id %>">
-                                            <%= (s.uptimeHistory && s.uptimeHistory.overallPercent >= 99) ? '🟢 Operativ' : '🟡 Teils Störungen' %>
-                                        </span>
+                                        <span>Verfügbarkeit (24h)</span>
+                                        <span id="uptime-pill-<%= s.id %>"><%= (s.uptimeHistory && s.uptimeHistory.overallPercent >= 99) ? 'Operativ' : 'Störungen' %></span>
                                     </div>
-
-                                    <!-- Statuspage 24-Hour Bar Graph -->
                                     <div class="uptime-bars" id="uptime-bars-<%= s.id %>">
                                         <% if (s.uptimeHistory && s.uptimeHistory.bars) { %>
                                             <% s.uptimeHistory.bars.forEach(b => { %>
-                                                <div class="uptime-bar <%= b.status %>" title="<%= b.label %>" data-label="<%= b.label %>"></div>
+                                                <div class="uptime-bar <%= b.status %>" title="<%= b.label %>"></div>
                                             <% }); %>
                                         <% } %>
                                     </div>
-
                                     <div class="uptime-footer">
-                                        <span>Vor 24 Stunden</span>
-                                        <span class="uptime-avg-latency" id="uptime-latency-<%= s.id %>">
-                                            <% if (s.status && s.status.latency) { %>
-                                                Ø <%= s.status.latency %>ms Latenz
-                                            <% } else { %>
-                                                Status-Monitoring aktiv
-                                            <% } %>
-                                        </span>
+                                        <span>-24h</span>
+                                        <span id="uptime-latency-<%= s.id %>"><%= (s.status && s.status.latency) ? `Ø ${s.status.latency}ms` : '' %></span>
                                         <span>Jetzt</span>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Card Actions -->
                         <div class="card-actions">
-                            <% 
+                            <%
                               const lowerType = (s.game_type || '').toLowerCase();
                               let connectUrl = '';
                               if (lowerType.includes('cs') || lowerType.includes('counter') || lowerType.includes('valheim') || lowerType.includes('rust') || lowerType.includes('ark') || lowerType.includes('tf2') || lowerType.includes('gmod')) {
                                 connectUrl = `steam://connect/${fullAddress}${s.password ? '/' + encodeURIComponent(s.password) : ''}`;
                               }
                             %>
-
                             <% if (connectUrl) { %>
-                                <a href="<%= connectUrl %>" class="btn-connect">
-                                    <i class="fa-brands fa-steam"></i> Direkt verbinden
-                                </a>
+                                <a href="<%= connectUrl %>" class="btn-connect"><i class="fa-brands fa-steam"></i> Verbinden</a>
                             <% } else { %>
-                                <button type="button" class="btn-connect" onclick="copyToClipboard('<%= fullAddress %>', this)">
-                                    <i class="fa-solid fa-plug"></i> IP kopieren & Beitreten
-                                </button>
+                                <button type="button" class="btn-connect" onclick="copyToClipboard('<%= fullAddress %>', this)"><i class="fa-solid fa-plug"></i> IP kopieren</button>
                             <% } %>
-
-                            <button type="button" class="btn-refresh" title="Status jetzt aktualisieren" onclick="refreshStatus(<%= s.id %>, this)">
+                            <button type="button" class="btn-refresh" title="Status aktualisieren" onclick="refreshStatus(<%= s.id %>, this)">
                                 <i class="fa-solid fa-rotate-right"></i>
                             </button>
                         </div>
@@ -1344,78 +633,59 @@
         </section>
     </main>
 
-    <!-- Footer -->
-    <footer class="footer">
-        <p>
-            © <%= new Date().getFullYear() %> the grid. Community • 
-            <a href="/leaderboard">Leaderboard</a> • 
-            <a href="/server">Gameserver</a> • 
-            <a href="/impressum">Impressum</a> • 
-            <a href="/datenschutz">Datenschutz</a>
-        </p>
+    <footer>
+        <a href="/impressum">Impressum</a>
+        <a href="/datenschutz">Datenschutz</a>
+        <a href="/tos">Nutzungsbedingungen</a>
     </footer>
 
-    <!-- Client-side Logic -->
-    <script>
-        // Steve fallback pixel art (100% offline & resilient data URI)
-        const STEVE_FALLBACK = "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20width%3D%2236%22%20height%3D%2236%22%3E%3Crect%20width%3D%2216%22%20height%3D%2216%22%20fill%3D%22%23b47a54%22%2F%3E%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%2216%22%20height%3D%224%22%20fill%3D%22%234a3222%22%2F%3E%3Crect%20x%3D%220%22%20y%3D%224%22%20width%3D%222%22%20height%3D%223%22%20fill%3D%22%234a3222%22%2F%3E%3Crect%20x%3D%2214%22%20y%3D%224%22%20width%3D%222%22%20height%3D%223%22%20fill%3D%22%234a3222%22%2F%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%228%22%20height%3D%221%22%20fill%3D%22%234a3222%22%2F%3E%3Crect%20x%3D%222%22%20y%3D%227%22%20width%3D%223%22%20height%3D%222%22%20fill%3D%22%23ffffff%22%2F%3E%3Crect%20x%3D%224%22%20y%3D%227%22%20width%3D%221%22%20height%3D%222%22%20fill%3D%22%232c358f%22%2F%3E%3Crect%20x%3D%2211%22%20y%3D%227%22%20width%3D%223%22%20height%3D%222%22%20fill%3D%22%23ffffff%22%2F%3E%3Crect%20x%3D%2211%22%20y%3D%227%22%20width%3D%221%22%20height%3D%222%22%20fill%3D%22%232c358f%22%2F%3E%3Crect%20x%3D%226%22%20y%3D%229%22%20width%3D%224%22%20height%3D%222%22%20fill%3D%22%238f5336%22%2F%3E%3Crect%20x%3D%224%22%20y%3D%2211%22%20width%3D%228%22%20height%3D%222%22%20fill%3D%22%23432715%22%2F%3E%3C%2Fsvg%3E";
+    <div class="modal-overlay" id="playersModal" onclick="closePlayersModal(event)">
+        <div class="modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i class="fa-solid fa-users" style="color: #38bdf8;"></i>
+                    <span>Spieler <span id="modal-player-count" style="color: var(--text-muted); font-weight: 500;"></span></span>
+                </div>
+                <button type="button" class="modal-close-btn" onclick="closePlayersModal()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body" id="modalPlayersBody"></div>
+        </div>
+    </div>
 
-        // Multi-tier avatar error fallback
+    <script>
+        const STEVE_FALLBACK = "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20width%3D%2236%22%20height%3D%2236%22%3E%3Crect%20width%3D%2216%22%20height%3D%2216%22%20fill%3D%22%23b47a54%22%2F%3E%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%2216%22%20height%3D%224%22%20fill%3D%22%234a3222%22%2F%3E%3C%2Fsvg%3E";
         function handleAvatarError(img, username) {
             if (!img.dataset.failedOnce) {
-                // Tier 1 failed (mc-heads.net) -> try Crafatar API
                 img.dataset.failedOnce = '1';
                 img.src = `https://crafatar.com/avatars/${encodeURIComponent(username || 'MHF_Steve')}?size=36&overlay=true&default=MHF_Steve`;
             } else {
-                // Tier 2 failed (or offline/blocked) -> load built-in pixel-perfect Steve SVG
                 img.onerror = null;
                 img.src = STEVE_FALLBACK;
             }
         }
-
-        // Copy to clipboard helper
         function copyToClipboard(text, btnElement) {
             navigator.clipboard.writeText(text).then(() => {
                 const span = btnElement.querySelector('span');
                 const originalHtml = btnElement.innerHTML;
                 btnElement.classList.add('copied');
-                if (span) {
-                    span.innerText = 'Kopiert!';
-                } else {
-                    btnElement.innerHTML = '<i class="fa-solid fa-check"></i>';
-                }
-                setTimeout(() => {
-                    btnElement.classList.remove('copied');
-                    btnElement.innerHTML = originalHtml;
-                }, 2000);
-            }).catch(err => {
-                console.error('Kopieren fehlgeschlagen:', err);
-            });
+                if (span) span.innerText = 'Kopiert!';
+                else btnElement.innerHTML = '<i class="fa-solid fa-check"></i>';
+                setTimeout(() => { btnElement.classList.remove('copied'); btnElement.innerHTML = originalHtml; }, 2000);
+            }).catch(() => {});
         }
-
-        // Toggle password visibility
         function togglePassword(id, btnElement) {
             const pwdSpan = document.getElementById(`pwd-text-${id}`);
             if (!pwdSpan) return;
             const realPwd = pwdSpan.getAttribute('data-pwd');
             const icon = btnElement.querySelector('i');
-
             if (pwdSpan.innerText === '••••••••') {
                 pwdSpan.innerText = realPwd;
-                if (icon) {
-                    icon.classList.remove('fa-eye');
-                    icon.classList.add('fa-eye-slash');
-                }
+                if (icon) { icon.classList.remove('fa-eye'); icon.classList.add('fa-eye-slash'); }
             } else {
                 pwdSpan.innerText = '••••••••';
-                if (icon) {
-                    icon.classList.remove('fa-eye-slash');
-                    icon.classList.add('fa-eye');
-                }
+                if (icon) { icon.classList.remove('fa-eye-slash'); icon.classList.add('fa-eye'); }
             }
         }
-
-        // Live refresh status via AJAX API
         function refreshStatus(serverId, btnElement) {
             btnElement.classList.add('spinning');
             fetch(`/api/server-status/${serverId}?refresh=1`)
@@ -1426,10 +696,7 @@
                     const playersBadge = document.getElementById(`players-badge-${serverId}`);
                     const previewBox = document.getElementById(`mc-players-preview-${serverId}`);
                     const card = document.getElementById(`server-card-${serverId}`);
-                    const game = (card ? card.getAttribute('data-game') : '').toLowerCase();
-                    const isMinecraft = game.includes('minecraft');
-
-                    // Update embedded script tag data
+                    const isMinecraft = (card ? card.getAttribute('data-game') : '').toLowerCase().includes('minecraft');
                     const scriptDataElem = document.getElementById(`server-data-${serverId}`);
                     if (scriptDataElem) {
                         try {
@@ -1439,255 +706,110 @@
                             scriptDataElem.textContent = JSON.stringify(cur);
                         } catch (e) {}
                     }
-
                     if (badge) {
-                        if (data.online) {
-                            badge.className = 'status-badge online';
-                            badge.innerHTML = `
-                                <span class="status-dot pulse"></span>
-                                <span class="status-text">Online ${data.latency ? '(' + data.latency + 'ms)' : ''}</span>
-                            `;
-                        } else {
-                            badge.className = 'status-badge offline';
-                            badge.innerHTML = `
-                                <span class="status-dot"></span>
-                                <span class="status-text">Offline</span>
-                            `;
-                        }
+                        badge.className = `status-badge ${data.online ? 'online' : 'offline'}`;
+                        badge.innerHTML = `<span class="status-dot"></span><span class="status-text">${data.online ? 'Online' + (data.latency ? ' (' + data.latency + 'ms)' : '') : 'Offline'}</span>`;
                     }
-
                     if (playersBadge) {
                         if (isMinecraft && data.online && data.players) {
                             playersBadge.style.display = 'inline-flex';
-                            const countSpan = playersBadge.querySelector('.players-count');
-                            if (countSpan) countSpan.innerText = `${data.players.online}/${data.players.max}`;
+                            const c = playersBadge.querySelector('.players-count');
+                            if (c) c.innerText = `${data.players.online}/${data.players.max}`;
                         } else {
                             playersBadge.style.display = 'none';
                         }
                     }
-
                     if (previewBox && isMinecraft) {
                         const sample = data.players?.sample || [];
-                        const hasPlayers = data.online && data.players && data.players.online > 0;
-                        if (hasPlayers) {
+                        if (data.online && data.players && data.players.online > 0) {
                             previewBox.style.display = 'flex';
-                            let avatarsHtml = '';
-                            sample.slice(0, 5).forEach(p => {
-                                avatarsHtml += `<img src="https://mc-heads.net/avatar/${encodeURIComponent(p.name)}/32" alt="${p.name}" title="${p.name}" class="player-avatar-circle" onerror="handleAvatarError(this, '${encodeURIComponent(p.name)}')">`;
-                            });
-                            if (data.players.online > sample.slice(0, 5).length) {
-                                avatarsHtml += `<span class="avatar-more">+${data.players.online - sample.slice(0, 5).length}</span>`;
-                            }
                             const stack = previewBox.querySelector('.avatar-stack');
-                            if (stack) stack.innerHTML = avatarsHtml;
+                            if (stack) {
+                                stack.innerHTML = sample.slice(0, 5).map(p => `<img src="https://mc-heads.net/avatar/${encodeURIComponent(p.name)}/32" alt="${p.name}" class="player-avatar-circle" onerror="handleAvatarError(this, '${encodeURIComponent(p.name)}')">`).join('') +
+                                    (data.players.online > 5 ? `<span class="avatar-more">+${data.players.online - 5}</span>` : '');
+                            }
                         } else {
                             previewBox.style.display = 'none';
                         }
                     }
-
-                    // Update Uptime display if received
                     if (data.uptimeHistory) {
-                        const scoreElem = document.getElementById(`uptime-score-${serverId}`);
-                        const pillElem = document.getElementById(`uptime-pill-${serverId}`);
-                        const barsElem = document.getElementById(`uptime-bars-${serverId}`);
-                        const latElem = document.getElementById(`uptime-latency-${serverId}`);
-
-                        if (scoreElem) scoreElem.innerText = `${data.uptimeHistory.overallPercent}%`;
-                        if (pillElem) {
-                            const isOp = data.uptimeHistory.overallPercent >= 99;
-                            pillElem.className = `uptime-status-pill ${isOp ? 'operational' : 'degraded'}`;
-                            pillElem.innerText = isOp ? '🟢 Operativ' : '🟡 Teils Störungen';
-                        }
-                        if (barsElem && data.uptimeHistory.bars) {
-                            let barsHtml = '';
-                            data.uptimeHistory.bars.forEach(b => {
-                                barsHtml += `<div class="uptime-bar ${b.status}" title="${b.label}"></div>`;
-                            });
-                            barsElem.innerHTML = barsHtml;
-                        }
-                        if (latElem && data.latency) {
-                            latElem.innerText = `Ø ${data.latency}ms Latenz`;
+                        const sEl = document.getElementById(`uptime-score-${serverId}`);
+                        const bEl = document.getElementById(`uptime-bars-${serverId}`);
+                        if (sEl) sEl.innerText = `${data.uptimeHistory.overallPercent}%`;
+                        if (bEl && data.uptimeHistory.bars) {
+                            bEl.innerHTML = data.uptimeHistory.bars.map(b => `<div class="uptime-bar ${b.status}" title="${b.label}"></div>`).join('');
                         }
                     }
                 })
-                .catch(err => {
-                    btnElement.classList.remove('spinning');
-                    console.error('Fehler bei Statusabfrage:', err);
-                });
+                .catch(() => btnElement.classList.remove('spinning'));
         }
-
-        // Toggle collapsible Uptime Accordion
         function toggleUptime(serverId) {
             const dropdown = document.getElementById(`uptime-dropdown-${serverId}`);
-            const arrow = document.getElementById(`uptime-arrow-${serverId}`);
             if (!dropdown) return;
-
-            if (dropdown.style.display === 'none' || dropdown.style.display === '') {
-                dropdown.style.display = 'block';
-                if (arrow) arrow.classList.add('open');
-            } else {
-                dropdown.style.display = 'none';
-                if (arrow) arrow.classList.remove('open');
-            }
+            dropdown.style.display = dropdown.style.display === 'none' ? 'block' : 'none';
         }
-
-        // Open Minecraft Players Modal
         function openPlayersModal(serverId) {
             const dataElem = document.getElementById(`server-data-${serverId}`);
             if (!dataElem) return;
-
             let server = null;
-            try {
-                server = JSON.parse(dataElem.textContent);
-            } catch (e) {
-                return;
-            }
-
+            try { server = JSON.parse(dataElem.textContent); } catch { return; }
             const players = server.status?.players;
             const modal = document.getElementById('playersModal');
             const body = document.getElementById('modalPlayersBody');
             const countElem = document.getElementById('modal-player-count');
-
             const sample = players?.sample || [];
             const online = players?.online || 0;
             const max = players?.max || 50;
-
-            if (countElem) countElem.innerText = `(${online} / ${max})`;
-
+            if (countElem) countElem.innerText = `(${online}/${max})`;
             if (sample.length === 0) {
-                if (online > 0) {
-                    body.innerHTML = `
-                        <div style="text-align: center; padding: 28px 14px; color: #94a3b8;">
-                            <i class="fa-solid fa-users" style="font-size: 36px; color: #38bdf8; margin-bottom: 14px; display: block;"></i>
-                            <p style="font-size: 15px; font-weight: 700; color: white;">${online} Spieler gerade online</p>
-                            <p style="font-size: 12px; margin-top: 6px; color: #64748b;">Die genauen Namen werden vom Server anonymisiert.</p>
-                        </div>
-                    `;
-                } else {
-                    body.innerHTML = `
-                        <div style="text-align: center; padding: 28px 14px; color: #94a3b8;">
-                            <i class="fa-solid fa-moon" style="font-size: 36px; color: #64748b; margin-bottom: 14px; display: block;"></i>
-                            <p style="font-size: 15px; font-weight: 700; color: white;">Aktuell ist niemand online</p>
-                            <p style="font-size: 12px; margin-top: 6px; color: #64748b;">Komm als Erster auf den Server und starte die Runde!</p>
-                        </div>
-                    `;
-                }
+                body.innerHTML = `<div style="text-align:center; padding:24px; color:#94a3b8;">${online > 0 ? online + ' Spieler online' : 'Niemand online'}</div>`;
             } else {
-                let html = '<div class="player-list-grid">';
-                sample.forEach(p => {
-                    const avatarUrl = `https://mc-heads.net/avatar/${encodeURIComponent(p.name)}/36`;
-                    html += `
-                        <div class="player-item-row">
-                            <div class="player-info-left">
-                                <img src="${avatarUrl}" alt="${p.name}" class="player-modal-head" onerror="handleAvatarError(this, '${encodeURIComponent(p.name)}')">
-                                <div>
-                                    <div class="player-modal-name">${p.name}</div>
-                                    <div style="font-size: 11px; color: #22c55e; display: flex; align-items: center; gap: 5px;">
-                                        <i class="fa-solid fa-circle" style="font-size: 6px;"></i> Im Spiel
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="player-item-right">
-                                <a href="https://namemc.com/profile/${encodeURIComponent(p.name)}" target="_blank" rel="noopener" class="copy-btn" style="text-decoration: none;" title="Skin auf NameMC ansehen">
-                                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                                </a>
-                                <button type="button" class="copy-btn" onclick="copyToClipboard('${p.name}', this)" title="Name kopieren">
-                                    <i class="fa-regular fa-copy"></i>
-                                </button>
-                            </div>
+                body.innerHTML = '<div class="player-list-grid">' + sample.map(p => `
+                    <div class="player-item-row">
+                        <div class="player-info-left">
+                            <img src="https://mc-heads.net/avatar/${encodeURIComponent(p.name)}/36" alt="${p.name}" class="player-modal-head" onerror="handleAvatarError(this, '${encodeURIComponent(p.name)}')">
+                            <span class="player-modal-name">${p.name}</span>
                         </div>
-                    `;
-                });
-                if (online > sample.length) {
-                    html += `
-                        <div style="text-align: center; padding: 10px; font-size: 12px; color: #38bdf8; font-weight: 600;">
-                            + ${online - sample.length} weitere Spieler im Spiel
+                        <div class="player-item-right">
+                            <button type="button" class="copy-btn" onclick="copyToClipboard('${p.name}', this)"><i class="fa-regular fa-copy"></i></button>
                         </div>
-                    `;
-                }
-                html += '</div>';
-                body.innerHTML = html;
+                    </div>
+                `).join('') + '</div>';
             }
-
             modal.style.display = 'flex';
         }
-
-        // Close Minecraft Players Modal
         function closePlayersModal(e) {
             if (!e || e.target.id === 'playersModal' || e.target.closest('.modal-close-btn')) {
                 document.getElementById('playersModal').style.display = 'none';
             }
         }
-
-        // Close modal on Escape key
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
-                const modal = document.getElementById('playersModal');
-                if (modal) modal.style.display = 'none';
+                const m = document.getElementById('playersModal');
+                if (m) m.style.display = 'none';
             }
         });
-
-        // Game type filter & Search input
         const filterBtns = document.querySelectorAll('.filter-btn');
         const searchInput = document.getElementById('server-search');
         const serverCards = document.querySelectorAll('.server-card');
-
         let currentFilter = 'all';
         let searchQuery = '';
-
         function applyFilters() {
             serverCards.forEach(card => {
-                const cardGame = card.getAttribute('data-game') || '';
-                const cardName = card.getAttribute('data-name') || '';
-                const cardHost = card.getAttribute('data-host') || '';
-
-                const matchesFilter = (currentFilter === 'all') || (cardGame === currentFilter);
-                const matchesSearch = !searchQuery || 
-                                      cardName.includes(searchQuery) || 
-                                      cardGame.includes(searchQuery) || 
-                                      cardHost.includes(searchQuery);
-
-                if (matchesFilter && matchesSearch) {
-                    card.style.display = 'flex';
-                } else {
-                    card.style.display = 'none';
-                }
+                const g = card.getAttribute('data-game') || '';
+                const n = card.getAttribute('data-name') || '';
+                const h = card.getAttribute('data-host') || '';
+                const ok = ((currentFilter === 'all') || (g === currentFilter)) && (!searchQuery || n.includes(searchQuery) || g.includes(searchQuery) || h.includes(searchQuery));
+                card.style.display = ok ? 'flex' : 'none';
             });
         }
-
-        filterBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                filterBtns.forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                currentFilter = btn.getAttribute('data-filter');
-                applyFilters();
-            });
-        });
-
-        if (searchInput) {
-            searchInput.addEventListener('input', (e) => {
-                searchQuery = e.target.value.toLowerCase().trim();
-                applyFilters();
-            });
-        }
+        filterBtns.forEach(btn => btn.addEventListener('click', () => {
+            filterBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            currentFilter = btn.getAttribute('data-filter');
+            applyFilters();
+        }));
+        if (searchInput) searchInput.addEventListener('input', e => { searchQuery = e.target.value.toLowerCase().trim(); applyFilters(); });
     </script>
-
-    <!-- Minecraft Players Modal -->
-    <div class="modal-overlay" id="playersModal" onclick="closePlayersModal(event)">
-        <div class="modal-card" onclick="event.stopPropagation()">
-            <div class="modal-header">
-                <div class="modal-title">
-                    <i class="fa-solid fa-cube" style="color: #22c55e;"></i>
-                    <span>Aktive Spieler auf Minecraft <span id="modal-player-count" style="font-size: 13px; color: var(--text-muted); font-weight: 500;"></span></span>
-                </div>
-                <button type="button" class="modal-close-btn" onclick="closePlayersModal()">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            <div class="modal-body" id="modalPlayersBody">
-                <!-- Dynamically populated -->
-            </div>
-        </div>
-    </div>
 </body>
 </html>
