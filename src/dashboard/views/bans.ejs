@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="de">
-<%- include('partials/head', { title: 'Bann-Verwaltung - the grid' }) %>
+<%- include('partials/head', { title: 'Moderation & Banns - the grid' }) %>
 <body>
     <%- include('partials/sidebar', { currentPath: '/dashboard/bans' }) %>
 
     <div class="main-wrapper">
         <div class="top-bar">
-            <h1 class="page-title">Bann-Verwaltung</h1>
+            <h1 class="page-title"><i class="fa-solid fa-gavel" style="color: var(--accent-color); margin-right: 10px;"></i>Moderation &amp; Banns</h1>
         </div>
 
         <main class="main-content">
@@ -17,15 +17,97 @@
                 <div class="alert alert-success"><i class="fa-solid fa-circle-check"></i> <%= successMsg %></div>
             <% } %>
 
+            <!-- Moderation (Timeout, Voice Mute/Kick, Kick, Verwarnung per DM) -->
             <div class="panel">
-                <h2><i class="fa-solid fa-gavel" style="color: var(--accent-color);"></i> Jemanden bannen</h2>
-                <form action="/dashboard/bans/ban" method="POST" style="display: flex; gap: 16px; margin-top: 16px;">
-                    <input type="text" name="userId" class="form-control" style="max-width: 250px;" placeholder="User ID" required>
-                    <input type="text" name="reason" class="form-control" style="flex: 1;" placeholder="Grund (Optional)">
+                <h2><i class="fa-solid fa-shield-halved" style="color: var(--accent-color);"></i> Mitglied moderieren</h2>
+                <form action="/dashboard/moderation/action" method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 14px; align-items: end;">
+                    <div>
+                        <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 5px;">Mitglied</label>
+                        <select name="userId" class="form-control" required>
+                            <option value="">Mitglied wählen...</option>
+                            <% (members || []).forEach(m => { %>
+                                <option value="<%= m.id %>">
+                                    <%= m.displayName %> (@<%= m.tag %>)<%= m.inVoice ? ' [Voice]' : '' %><%= m.timedOut ? ' [Timeout]' : '' %>
+                                </option>
+                            <% }) %>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 5px;">Aktion</label>
+                        <select name="action" id="mod-action-select" class="form-control" onchange="toggleTimeoutDuration()" required>
+                            <option value="warn">Verwarnen (sendet DM)</option>
+                            <option value="timeout">Timeout</option>
+                            <option value="untimeout">Timeout aufheben</option>
+                            <option value="vc_mute">Voice-Channel muten</option>
+                            <option value="vc_unmute">Voice-Channel entmuten</option>
+                            <option value="vc_kick">Aus Voice-Channel kicken</option>
+                            <option value="kick">Vom Server kicken</option>
+                        </select>
+                    </div>
+                    <div id="timeout-duration-wrap" style="display: none;">
+                        <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 5px;">Timeout-Dauer</label>
+                        <select name="duration" class="form-control">
+                            <option value="5">5 Minuten</option>
+                            <option value="10" selected>10 Minuten</option>
+                            <option value="60">1 Stunde</option>
+                            <option value="1440">1 Tag</option>
+                            <option value="10080">7 Tage</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 5px;">Begründung</label>
+                        <input type="text" name="reason" class="form-control" placeholder="Grund für Aktion / DM" required>
+                    </div>
+                    <div>
+                        <button type="submit" class="btn btn-primary" style="width: 100%;"><i class="fa-solid fa-bolt"></i> Ausführen</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Jemanden bannen -->
+            <div class="panel">
+                <h2><i class="fa-solid fa-ban" style="color: var(--danger);"></i> Jemanden bannen</h2>
+                <form action="/dashboard/bans/ban" method="POST" style="display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap;">
+                    <input type="text" name="userId" class="form-control" style="max-width: 240px;" placeholder="User ID" required>
+                    <input type="text" name="reason" class="form-control" style="flex: 1; min-width: 200px;" placeholder="Grund (Optional)">
                     <button type="submit" class="btn btn-danger"><i class="fa-solid fa-ban"></i> Bannen</button>
                 </form>
             </div>
 
+            <!-- Moderations-Log -->
+            <div class="panel">
+                <h2><i class="fa-solid fa-clipboard-list" style="color: var(--accent-color);"></i> Moderations-Protokoll</h2>
+                <div class="table-responsive" style="margin-top: 14px;">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Zeitpunkt</th>
+                                <th>Aktion</th>
+                                <th>Ziel</th>
+                                <th>Teammitglied</th>
+                                <th>Details / Begründung</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% if (!modLogs || modLogs.length === 0) { %>
+                                <tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 24px;">Noch keine Moderationsaktionen protokolliert.</td></tr>
+                            <% } else { %>
+                                <% modLogs.forEach(log => { %>
+                                    <tr>
+                                        <td style="font-size: 12px; color: var(--text-muted);"><%= new Date(log.created_at).toLocaleString('de-DE') %></td>
+                                        <td><span class="badge badge-warning"><%= log.action %></span></td>
+                                        <td><strong><%= log.targetTag || log.targetUserId %></strong></td>
+                                        <td><%= log.moderatorTag %></td>
+                                        <td style="font-size: 12.5px;"><%= log.details ? `${log.details} · ` : '' %><%= log.reason %></td>
+                                    </tr>
+                                <% }) %>
+                            <% } %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Aktuelle Banns -->
             <div class="panel">
                 <h2><i class="fa-solid fa-list" style="color: var(--accent-color);"></i> Aktuelle Banns (<%= bans.length %>)</h2>
                 <div class="table-responsive" style="margin-top: 16px;">
@@ -82,5 +164,12 @@
         </main>
         <%- include('partials/footer') %>
     </div>
+
+    <script>
+        function toggleTimeoutDuration() {
+            const val = document.getElementById('mod-action-select').value;
+            document.getElementById('timeout-duration-wrap').style.display = val === 'timeout' ? 'block' : 'none';
+        }
+    </script>
 </body>
 </html>

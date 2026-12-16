@@ -393,6 +393,53 @@ class Database {
         claimed_at INTEGER NOT NULL,
         PRIMARY KEY (year, userId, eggId)
       );
+
+      CREATE TABLE IF NOT EXISTS user_warnings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        userId TEXT NOT NULL,
+        moderatorId TEXT NOT NULL,
+        moderatorTag TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS mod_action_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        action TEXT NOT NULL,
+        targetUserId TEXT NOT NULL,
+        targetTag TEXT NOT NULL,
+        moderatorId TEXT NOT NULL,
+        moderatorTag TEXT NOT NULL,
+        details TEXT DEFAULT '',
+        reason TEXT DEFAULT '',
+        created_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS store_purchases (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        userId TEXT NOT NULL,
+        itemId TEXT NOT NULL,
+        itemName TEXT NOT NULL,
+        price INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_store_purchases_ts ON store_purchases(created_at);
+
+      CREATE TABLE IF NOT EXISTS user_achievements (
+        userId TEXT NOT NULL,
+        achievementId TEXT NOT NULL,
+        unlocked_at INTEGER NOT NULL,
+        PRIMARY KEY (userId, achievementId)
+      );
+
+      CREATE TABLE IF NOT EXISTS user_weekly_quests (
+        week_key TEXT NOT NULL,
+        userId TEXT NOT NULL,
+        questId TEXT NOT NULL,
+        progress INTEGER DEFAULT 0,
+        claimed INTEGER DEFAULT 0,
+        PRIMARY KEY (week_key, userId, questId)
+      );
     `);
 
     try { await db.exec('ALTER TABLE wrapped_user_yearly ADD COLUMN online_minutes INTEGER DEFAULT 0'); } catch (err) {}
@@ -421,6 +468,15 @@ class Database {
     try { await db.exec('ALTER TABLE users ADD COLUMN vc_preset_template TEXT DEFAULT NULL'); } catch (err) {}
     try { await db.exec('ALTER TABLE users ADD COLUMN leaderboard_highlight_enabled INTEGER DEFAULT 1'); } catch (err) {}
     try { await db.exec('ALTER TABLE users ADD COLUMN soundboard_slots INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec("ALTER TABLE redeem_codes ADD COLUMN reward_type TEXT DEFAULT 'frogis'"); } catch (err) {}
+    try { await db.exec('ALTER TABLE redeem_codes ADD COLUMN frogis_amount INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE redeem_codes ADD COLUMN item_id TEXT DEFAULT NULL'); } catch (err) {}
+    try { await db.exec('ALTER TABLE redeem_codes ADD COLUMN max_uses INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE redeem_codes ADD COLUMN uses_count INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec('ALTER TABLE users ADD COLUMN weekly_streak INTEGER DEFAULT 0'); } catch (err) {}
+    try { await db.exec("ALTER TABLE tickets ADD COLUMN transcript TEXT DEFAULT ''"); } catch (err) {}
+    try { await db.exec('ALTER TABLE tickets ADD COLUMN closed_by TEXT DEFAULT NULL'); } catch (err) {}
+    try { await db.exec('ALTER TABLE tickets ADD COLUMN closed_by_tag TEXT DEFAULT NULL'); } catch (err) {}
 
     try { await db.exec('ALTER TABLE wrapped_user_games ADD COLUMN play_minutes INTEGER DEFAULT 0'); } catch (err) {}
     try { await db.exec('ALTER TABLE wrapped_user_games ADD COLUMN sessions_count INTEGER DEFAULT 0'); } catch (err) {}
@@ -701,7 +757,7 @@ class Database {
   async getUserProfile(userId) {
     const db = await this.dbPromise;
     return await db.get(
-      'SELECT id, xp, level, lastMessageTimestamp, dailyVoicePoints, dailyVoiceReset, hasBonus, lastWeeklyTimestamp, lastPenaltyTimestamp, frogis, frogi_xp_remainder, COALESCE(play_disclaimer_accepted, 0) as play_disclaimer_accepted FROM users WHERE id = ?',
+      'SELECT id, xp, level, lastMessageTimestamp, dailyVoicePoints, dailyVoiceReset, hasBonus, lastWeeklyTimestamp, lastPenaltyTimestamp, frogis, frogi_xp_remainder, COALESCE(weekly_streak, 0) as weekly_streak, COALESCE(play_disclaimer_accepted, 0) as play_disclaimer_accepted FROM users WHERE id = ?',
       [userId]
     );
   }
@@ -783,7 +839,11 @@ class Database {
           ['DELETE FROM soundboard_requests WHERE userId = ?', [userId]],
           ['DELETE FROM season_advent_claims WHERE userId = ?', [userId]],
           ['DELETE FROM season_newyear_claims WHERE userId = ?', [userId]],
-          ['DELETE FROM season_easter_claims WHERE userId = ?', [userId]]
+          ['DELETE FROM season_easter_claims WHERE userId = ?', [userId]],
+          ['DELETE FROM user_warnings WHERE userId = ?', [userId]],
+          ['DELETE FROM store_purchases WHERE userId = ?', [userId]],
+          ['DELETE FROM user_achievements WHERE userId = ?', [userId]],
+          ['DELETE FROM user_weekly_quests WHERE userId = ?', [userId]]
         ];
 
         for (const [sql, params] of queries) {
@@ -1459,11 +1519,17 @@ class Database {
   // REDEEM CODES (Creator Program)
   // ==========================================
 
-  async createRedeemCode(code, xp) {
+  async createRedeemCode(code, opts = {}) {
     const db = await this.dbPromise;
+    const cleanCode = String(code || '').trim().toUpperCase();
+    const rewardType = opts.rewardType === 'item' ? 'item' : 'frogis';
+    const frogisAmount = rewardType === 'frogis' ? Math.max(1, parseInt(opts.frogisAmount, 10) || 100) : 0;
+    const itemId = rewardType === 'item' ? String(opts.itemId || '') : null;
+    const maxUses = Math.max(0, parseInt(opts.maxUses, 10) || 0);
     const result = await db.run(
-      `INSERT INTO redeem_codes (code, xp, active, show_in_stream, createdAt) VALUES (?, ?, 0, 0, ?)`,
-      [code, xp, Date.now()]
+      `INSERT INTO redeem_codes (code, xp, active, show_in_stream, reward_type, frogis_amount, item_id, max_uses, uses_count, createdAt)
+       VALUES (?, 0, 1, 0, ?, ?, ?, ?, 0, ?)`,
+      [cleanCode, rewardType, frogisAmount, itemId, maxUses, Date.now()]
     );
     return result.lastID;
   }
@@ -1476,53 +1542,327 @@ class Database {
 
   async getRedeemCode(code) {
     const db = await this.dbPromise;
-    const row = await db.get(`SELECT * FROM redeem_codes WHERE code = ?`, [code]);
+    const row = await db.get(`SELECT * FROM redeem_codes WHERE UPPER(code) = UPPER(?)`, [code]);
     return row;
   }
 
-  async updateRedeemCode(code, active, show_in_stream) {
+  async updateRedeemCode(code, active, show_in_stream = 0) {
     const db = await this.dbPromise;
     await db.run(
-      `UPDATE redeem_codes SET active = ?, show_in_stream = ? WHERE code = ?`,
-      [active, show_in_stream, code]
+      `UPDATE redeem_codes SET active = ?, show_in_stream = ? WHERE UPPER(code) = UPPER(?)`,
+      [active ? 1 : 0, show_in_stream ? 1 : 0, code]
     );
   }
 
   async deleteRedeemCode(code) {
     const db = await this.dbPromise;
-    await db.run(`DELETE FROM redeem_codes WHERE code = ?`, [code]);
+    await db.run(`DELETE FROM redeem_codes WHERE UPPER(code) = UPPER(?)`, [code]);
   }
 
   async hasUserRedeemedCode(userId, code) {
     const db = await this.dbPromise;
-    const row = await db.get(`SELECT * FROM redeem_history WHERE userId = ? AND code = ?`, [userId, code]);
+    const row = await db.get(`SELECT * FROM redeem_history WHERE userId = ? AND UPPER(code) = UPPER(?)`, [userId, code]);
     return !!row;
   }
 
-  async redeemCodeForUser(userId, code, xp) {
+  async tryClaimRedeemCodeAtomic(userId, rawCode) {
     const db = await this.dbPromise;
-    await db.run('BEGIN TRANSACTION');
-    try {
-      await db.run(`INSERT INTO redeem_history (userId, code, redeemedAt) VALUES (?, ?, ?)`, [userId, code, Date.now()]);
-      const existing = await db.get('SELECT frogis, frogi_xp_remainder FROM users WHERE id = ?', [userId]);
-      const rem = (existing?.frogi_xp_remainder || 0) + xp;
-      const earnedFrogis = Math.floor(rem / 10);
-      const nextRem = rem % 10;
-      await db.run(
-        `INSERT INTO users (id, xp, level, lastMessageTimestamp, dailyVoicePoints, frogis, frogi_xp_remainder) 
-         VALUES (?, ?, 1, 0, 0, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
-           xp = xp + ?,
-           frogis = COALESCE(frogis, 0) + ?,
-           frogi_xp_remainder = ?`,
-        [userId, xp, earnedFrogis, nextRem, xp, earnedFrogis, nextRem]
-      );
-      await db.run('COMMIT');
-      await this.recordUserXpHistory(userId, xp, earnedFrogis);
-    } catch (err) {
-      await db.run('ROLLBACK');
-      throw err;
+    const code = String(rawCode || '').trim().toUpperCase();
+    if (!code) return { ok: false, error: 'Bitte gib einen Code ein.' };
+
+    return this.withWriteLock(async () => {
+      await this.getUser(userId);
+      const codeData = await db.get(`SELECT * FROM redeem_codes WHERE UPPER(code) = UPPER(?)`, [code]);
+      if (!codeData) {
+        return { ok: false, error: 'Dieser Code existiert nicht oder ist ungültig.' };
+      }
+      if (codeData.active !== 1) {
+        return { ok: false, error: 'Dieser Code ist deaktiviert.' };
+      }
+      const maxUses = codeData.max_uses || 0;
+      const usesCount = codeData.uses_count || 0;
+      if (maxUses > 0 && usesCount >= maxUses) {
+        return { ok: false, error: 'Dieser Code wurde bereits maximal oft eingelöst.' };
+      }
+      const already = await db.get(`SELECT 1 FROM redeem_history WHERE userId = ? AND UPPER(code) = UPPER(?)`, [userId, codeData.code]);
+      if (already) {
+        return { ok: false, error: 'Du hast diesen Code bereits eingelöst.' };
+      }
+
+      const now = Date.now();
+      await db.run(`INSERT INTO redeem_history (userId, code, redeemedAt) VALUES (?, ?, ?)`, [userId, codeData.code, now]);
+      await db.run(`UPDATE redeem_codes SET uses_count = COALESCE(uses_count, 0) + 1 WHERE code = ?`, [codeData.code]);
+
+      const rewardType = codeData.reward_type === 'item' ? 'item' : 'frogis';
+      const frogisAmount = rewardType === 'frogis' ? (codeData.frogis_amount || codeData.xp || 0) : 0;
+
+      let nextFrogis = null;
+      if (rewardType === 'frogis' && frogisAmount > 0) {
+        const uRow = await db.get('SELECT frogis FROM users WHERE id = ?', [userId]);
+        nextFrogis = (uRow?.frogis || 0) + frogisAmount;
+        await db.run('UPDATE users SET frogis = ? WHERE id = ?', [nextFrogis, userId]);
+        await this._recordUserXpHistoryLocked(db, userId, 0, frogisAmount, now);
+      } else {
+        const uRow = await db.get('SELECT frogis FROM users WHERE id = ?', [userId]);
+        nextFrogis = uRow?.frogis || 0;
+      }
+
+      return {
+        ok: true,
+        code: codeData.code,
+        rewardType,
+        frogisAmount,
+        itemId: codeData.item_id || null,
+        frogis: nextFrogis
+      };
+    });
+  }
+
+  async addUserWarning(userId, moderatorId, moderatorTag, reason) {
+    const db = await this.dbPromise;
+    await db.run(
+      'INSERT INTO user_warnings (userId, moderatorId, moderatorTag, reason, created_at) VALUES (?, ?, ?, ?, ?)',
+      [userId, moderatorId, moderatorTag, reason, Date.now()]
+    );
+  }
+
+  async getRecentWarnings(limit = 50) {
+    const db = await this.dbPromise;
+    return db.all('SELECT * FROM user_warnings ORDER BY created_at DESC LIMIT ?', [limit]);
+  }
+
+  async addModActionLog({ action, targetUserId, targetTag = '', moderatorId, moderatorTag, details = '', reason = '' }) {
+    const db = await this.dbPromise;
+    await db.run(
+      'INSERT INTO mod_action_logs (action, targetUserId, targetTag, moderatorId, moderatorTag, details, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [action, targetUserId, targetTag, moderatorId, moderatorTag, details, reason, Date.now()]
+    );
+  }
+
+  async getModActionLogs(limit = 100) {
+    const db = await this.dbPromise;
+    return db.all('SELECT * FROM mod_action_logs ORDER BY created_at DESC LIMIT ?', [limit]);
+  }
+
+  _getBerlinWeekKey(timestamp = Date.now()) {
+    const { year, month, day } = this._getBerlinDateParts(timestamp);
+    const utcDate = new Date(Date.UTC(year, month - 1, day));
+    const dayNum = utcDate.getUTCDay() || 7;
+    utcDate.setUTCDate(utcDate.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(utcDate.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((utcDate - yearStart) / 86400000) + 1) / 7);
+    return `${utcDate.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+  }
+
+  async recordStorePurchase(userId, itemId, itemName, price) {
+    const db = await this.dbPromise;
+    await db.run(
+      'INSERT INTO store_purchases (userId, itemId, itemName, price, created_at) VALUES (?, ?, ?, ?, ?)',
+      [userId, itemId, itemName, Math.max(0, price || 0), Date.now()]
+    );
+  }
+
+  async getEconomyStats() {
+    const db = await this.dbPromise;
+    const now = Date.now();
+    const dayAgo = now - 24 * 60 * 60 * 1000;
+    const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
+
+    const supplyRow = await db.get(
+      'SELECT COALESCE(SUM(frogis), 0) as totalFrogis, COUNT(*) as totalUsers, SUM(CASE WHEN COALESCE(frogis, 0) > 0 THEN 1 ELSE 0 END) as holdersCount FROM users'
+    );
+    const topHolders = await db.all(
+      'SELECT id, xp, level, COALESCE(frogis, 0) as frogis FROM users ORDER BY COALESCE(frogis, 0) DESC LIMIT 10'
+    );
+    const bjRow = await db.get(
+      'SELECT COALESCE(SUM(blackjack_games), 0) as games, COALESCE(SUM(blackjack_wagered), 0) as wagered, COALESCE(SUM(blackjack_net_frogis), 0) as netFrogis FROM wrapped_user_yearly'
+    );
+    const storeTotals = await db.get(
+      'SELECT COUNT(*) as totalCount, COALESCE(SUM(price), 0) as totalSpent FROM store_purchases'
+    );
+    const storeToday = await db.get(
+      'SELECT COUNT(*) as count, COALESCE(SUM(price), 0) as spent FROM store_purchases WHERE created_at >= ?',
+      [dayAgo]
+    );
+    const store7d = await db.get(
+      'SELECT COUNT(*) as count, COALESCE(SUM(price), 0) as spent FROM store_purchases WHERE created_at >= ?',
+      [weekAgo]
+    );
+    const topStoreItems = await db.all(
+      'SELECT itemId, itemName, COUNT(*) as count, COALESCE(SUM(price), 0) as revenue FROM store_purchases GROUP BY itemId ORDER BY count DESC LIMIT 8'
+    );
+    const recentPurchases = await db.all(
+      'SELECT * FROM store_purchases ORDER BY created_at DESC LIMIT 20'
+    );
+
+    const totalFrogis = supplyRow?.totalFrogis || 0;
+    const holdersCount = supplyRow?.holdersCount || 0;
+
+    return {
+      totalFrogis,
+      holdersCount,
+      avgFrogis: holdersCount > 0 ? Math.round(totalFrogis / holdersCount) : 0,
+      topHolders,
+      blackjack: {
+        games: bjRow?.games || 0,
+        wagered: bjRow?.wagered || 0,
+        playerNet: bjRow?.netFrogis || 0
+      },
+      store: {
+        totalCount: storeTotals?.totalCount || 0,
+        totalSpent: storeTotals?.totalSpent || 0,
+        todayCount: storeToday?.count || 0,
+        todaySpent: storeToday?.spent || 0,
+        weekCount: store7d?.count || 0,
+        weekSpent: store7d?.spent || 0,
+        topItems: topStoreItems,
+        recent: recentPurchases
+      }
+    };
+  }
+
+  async saveTicketTranscript(channelId, transcript, closedBy = null, closedByTag = null) {
+    const db = await this.dbPromise;
+    await db.run(
+      'UPDATE tickets SET transcript = ?, closed_by = COALESCE(?, closed_by), closed_by_tag = COALESCE(?, closed_by_tag) WHERE channelId = ?',
+      [String(transcript || '').slice(0, 50000), closedBy, closedByTag, channelId]
+    );
+  }
+
+  async searchTickets(query = '') {
+    const db = await this.dbPromise;
+    const q = String(query || '').trim();
+    if (!q) {
+      return db.all('SELECT * FROM tickets ORDER BY createdAt DESC');
     }
+    const like = `%${q}%`;
+    return db.all(
+      'SELECT * FROM tickets WHERE username LIKE ? OR userId LIKE ? OR channelId LIKE ? OR COALESCE(transcript, \'\') LIKE ? ORDER BY createdAt DESC',
+      [like, like, like, like]
+    );
+  }
+
+  async getTicketModeratorStats() {
+    const db = await this.dbPromise;
+    const rows1 = await db.all(
+      "SELECT closed_by as modId, closed_by_tag as modTag, COUNT(*) as count FROM tickets WHERE status != 'open' AND closed_by IS NOT NULL GROUP BY closed_by"
+    );
+    const rows2 = await db.all(
+      "SELECT claimedBy as modId, NULL as modTag, COUNT(*) as count FROM support_tickets WHERE status = 'closed' AND claimedBy IS NOT NULL GROUP BY claimedBy"
+    );
+    const map = new Map();
+    for (const r of [...rows1, ...rows2]) {
+      if (!r.modId) continue;
+      const cur = map.get(r.modId) || { modId: r.modId, modTag: r.modTag || r.modId, count: 0 };
+      if (r.modTag) cur.modTag = r.modTag;
+      cur.count += r.count || 0;
+      map.set(r.modId, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+  }
+
+  async getUserAchievements(userId) {
+    const db = await this.dbPromise;
+    return db.all('SELECT achievementId, unlocked_at FROM user_achievements WHERE userId = ?', [userId]);
+  }
+
+  async unlockAchievement(userId, achievementId) {
+    const db = await this.dbPromise;
+    await db.run(
+      'INSERT OR IGNORE INTO user_achievements (userId, achievementId, unlocked_at) VALUES (?, ?, ?)',
+      [userId, achievementId, Date.now()]
+    );
+  }
+
+  async getWeeklyQuestProgress(userId, weekKey = this._getBerlinWeekKey()) {
+    const db = await this.dbPromise;
+    const rows = await db.all(
+      'SELECT questId, progress, claimed FROM user_weekly_quests WHERE week_key = ? AND userId = ?',
+      [weekKey, userId]
+    );
+    const map = {};
+    for (const r of rows) {
+      map[r.questId] = { progress: r.progress || 0, claimed: Boolean(r.claimed) };
+    }
+    return { weekKey, map };
+  }
+
+  async incrementWeeklyQuestProgress(userId, questId, delta = 1, maxCap = 9999) {
+    if (!userId || delta <= 0) return;
+    const db = await this.dbPromise;
+    const weekKey = this._getBerlinWeekKey();
+    await db.run(
+      `INSERT INTO user_weekly_quests (week_key, userId, questId, progress, claimed)
+       VALUES (?, ?, ?, ?, 0)
+       ON CONFLICT(week_key, userId, questId) DO UPDATE SET
+         progress = MIN(?, progress + excluded.progress)`,
+      [weekKey, userId, questId, Math.min(maxCap, delta), maxCap]
+    );
+  }
+
+  async claimWeeklyQuest(userId, questId, target, rewardFrogis) {
+    const db = await this.dbPromise;
+    const weekKey = this._getBerlinWeekKey();
+    return this.withWriteLock(async () => {
+      await this.getUser(userId);
+      const row = await db.get(
+        'SELECT progress, claimed FROM user_weekly_quests WHERE week_key = ? AND userId = ? AND questId = ?',
+        [weekKey, userId, questId]
+      );
+      if (!row || (row.progress || 0) < target) {
+        return { ok: false, error: 'Quest noch nicht abgeschlossen.' };
+      }
+      if (row.claimed) {
+        return { ok: false, error: 'Belohnung bereits abgeholt.' };
+      }
+      const now = Date.now();
+      await db.run(
+        'UPDATE user_weekly_quests SET claimed = 1 WHERE week_key = ? AND userId = ? AND questId = ?',
+        [weekKey, userId, questId]
+      );
+      const uRow = await db.get('SELECT frogis FROM users WHERE id = ?', [userId]);
+      const next = (uRow?.frogis || 0) + rewardFrogis;
+      await db.run('UPDATE users SET frogis = ? WHERE id = ?', [next, userId]);
+      await this._recordUserXpHistoryLocked(db, userId, 0, rewardFrogis, now);
+      return { ok: true, frogis: next, reward: rewardFrogis };
+    });
+  }
+
+  async claimWeeklyWithStreak(userId, now = Date.now()) {
+    const db = await this.dbPromise;
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const graceMs = 14 * 24 * 60 * 60 * 1000;
+
+    return this.withWriteLock(async () => {
+      const user = await this.getUser(userId);
+      const lastTs = user.lastWeeklyTimestamp || 0;
+      const diff = now - lastTs;
+      if (diff < sevenDaysMs) {
+        return { ok: false, waitMs: sevenDaysMs - diff };
+      }
+
+      const row = await db.get('SELECT COALESCE(weekly_streak, 0) as weekly_streak FROM users WHERE id = ?', [userId]);
+      const prevStreak = row?.weekly_streak || 0;
+      const nextStreak = (lastTs > 0 && diff <= graceMs) ? (prevStreak + 1) : 1;
+      const streakBonus = nextStreak >= 4 ? 15 : (nextStreak === 3 ? 10 : (nextStreak === 2 ? 5 : 0));
+
+      const baseFrogis = this.applyXpAndFrogis(user, 100);
+      const totalFrogisEarned = baseFrogis + streakBonus;
+      user.frogis = (user.frogis || 0) + streakBonus;
+      user.lastWeeklyTimestamp = now;
+
+      await this.updateUser(userId, user);
+      await db.run('UPDATE users SET weekly_streak = ? WHERE id = ?', [nextStreak, userId]);
+      await this._recordUserXpHistoryLocked(db, userId, 100, totalFrogisEarned, now);
+
+      return {
+        ok: true,
+        user,
+        streak: nextStreak,
+        streakBonus,
+        earnedFrogis: totalFrogisEarned
+      };
+    });
   }
   // --- Giveaways ---
   async createGiveaway(data) {

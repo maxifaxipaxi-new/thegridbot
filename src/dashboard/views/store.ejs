@@ -353,6 +353,87 @@
             gap: 8px;
         }
         .boost-pill i { color: #22c55e; }
+
+        .redeem-bar {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 16px 20px;
+            margin-bottom: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+        .redeem-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(5, 8, 14, 0.82);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            padding: 20px;
+        }
+        .redeem-modal-backdrop.open { display: flex; }
+        .redeem-modal {
+            width: 100%;
+            max-width: 400px;
+            background: #131a26;
+            border: 1px solid rgba(249, 115, 22, 0.5);
+            border-top: 4px solid var(--reveal-accent, var(--accent-color));
+            border-radius: 18px;
+            padding: 32px 26px 26px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            animation: csReveal 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+        }
+        @keyframes csReveal {
+            0% { opacity: 0; transform: scale(0.78) translateY(18px); }
+            65% { opacity: 1; transform: scale(1.03) translateY(0); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        @keyframes csIconPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+        .reveal-icon-wrap {
+            width: 78px;
+            height: 78px;
+            margin: 0 auto 18px;
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 34px;
+            color: var(--reveal-accent, var(--accent-color));
+            animation: csIconPulse 2s ease-in-out infinite;
+        }
+        .reveal-kicker {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--reveal-accent, var(--accent-color));
+            margin-bottom: 8px;
+        }
+        .reveal-title {
+            font-size: 22px;
+            font-weight: 800;
+            margin-bottom: 8px;
+        }
+        .reveal-sub {
+            font-size: 13px;
+            color: var(--text-muted);
+            line-height: 1.5;
+            margin-bottom: 22px;
+        }
         .boost-meta { color: var(--text-muted); font-size: 11.5px; }
 
         footer {
@@ -404,9 +485,25 @@
             <div class="page-title"><i class="fa-solid fa-bag-shopping"></i> Frogi Store</div>
             <div class="balance-pill">
                 <i class="fa-solid fa-frog"></i>
-                <span><%= (frogis || 0).toLocaleString('de-DE') %> Frogis</span>
+                <span id="store-frogis-balance"><%= (frogis || 0).toLocaleString('de-DE') %></span> Frogis
             </div>
         </div>
+
+        <section class="redeem-bar">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <i class="fa-solid fa-ticket-simple" style="color: var(--accent-color); font-size: 18px;"></i>
+                <div>
+                    <div style="font-size: 14px; font-weight: 700;">Code einlösen</div>
+                    <div style="font-size: 12px; color: var(--text-muted);">Erhalte Frogis oder exklusive Store-Items</div>
+                </div>
+            </div>
+            <form onsubmit="submitStoreRedeem(event)" class="form-row" style="flex: 1; max-width: 360px;">
+                <input type="text" id="store-redeem-input" class="text-input" placeholder="Code eingeben..." style="text-transform: uppercase;" required>
+                <button type="submit" class="btn-buy" id="btn-store-redeem" title="Einlösen">
+                    <i class="fa-solid fa-gift"></i> Einlösen
+                </button>
+            </form>
+        </section>
 
         <!-- Inventar & Aktive Boosts -->
         <div class="section-head" style="margin-top: 0;">
@@ -741,5 +838,60 @@
         <a href="/tos">Nutzungsbedingungen</a>
         <%- include('partials/easter_egg', { eggId: 'egg_2' }) %>
     </footer>
+
+    <div class="redeem-modal-backdrop" id="redeem-modal">
+        <div class="redeem-modal" id="redeem-modal-card">
+            <div class="reveal-icon-wrap"><i id="reveal-icon" class="fa-solid fa-gift"></i></div>
+            <div class="reveal-kicker" id="reveal-kicker">ERHALTEN</div>
+            <div class="reveal-title" id="reveal-title"></div>
+            <div class="reveal-sub" id="reveal-sub"></div>
+            <button type="button" class="btn-buy" style="width: 100%; justify-content: center; padding: 11px 16px;" onclick="closeRedeemModal()">
+                <i class="fa-solid fa-check"></i> Annehmen
+            </button>
+        </div>
+    </div>
+
+    <script>
+        async function submitStoreRedeem(e) {
+            e.preventDefault();
+            const input = document.getElementById('store-redeem-input');
+            const btn = document.getElementById('btn-store-redeem');
+            const code = (input?.value || '').trim();
+            if (!code) return;
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/store/redeem', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    alert(data.error || 'Code konnte nicht eingelöst werden.');
+                    btn.disabled = false;
+                    return;
+                }
+                const card = document.getElementById('redeem-modal-card');
+                if (card && data.accent) {
+                    card.style.setProperty('--reveal-accent', data.accent);
+                }
+                document.getElementById('reveal-icon').className = `fa-solid ${data.icon || 'fa-gift'}`;
+                document.getElementById('reveal-kicker').textContent = `ERHALTEN · ${data.code}`;
+                document.getElementById('reveal-title').textContent = data.title;
+                document.getElementById('reveal-sub').textContent = data.subtitle;
+                document.getElementById('redeem-modal').classList.add('open');
+                input.value = '';
+            } catch (err) {
+                alert('Verbindungsfehler.');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        function closeRedeemModal() {
+            document.getElementById('redeem-modal').classList.remove('open');
+            window.location.reload();
+        }
+    </script>
 </body>
 </html>

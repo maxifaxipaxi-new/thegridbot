@@ -102,6 +102,10 @@ async function settleGame(userId, game, outcome) {
     netFrogis,
     outcome
   });
+  await db.incrementWeeklyQuestProgress(userId, 'quest_blackjack', 1, 3);
+  if (outcome === 'blackjack') {
+    await db.unlockAchievement(userId, 'blackjack_natural');
+  }
 
   return sanitizeGameState(game, true);
 }

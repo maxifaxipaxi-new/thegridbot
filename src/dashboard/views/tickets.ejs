@@ -56,14 +56,40 @@
                 </form>
             </div>
 
+            <!-- Ticket Moderator Statistiken -->
+            <% if (locals.modStats && modStats.length > 0) { %>
+                <div class="panel" style="margin-bottom: 24px;">
+                    <h3 style="display: flex; align-items: center; gap: 8px; margin: 0 0 12px 0;">
+                        <i class="fa-solid fa-chart-bar" style="color: var(--accent-color);"></i>
+                        Gelöste Tickets nach Moderator
+                    </h3>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <% modStats.forEach(m => { %>
+                            <div style="padding: 8px 14px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); font-size: 13px;">
+                                <strong><%= m.modTag %></strong>: <span style="color: var(--accent-color); font-weight: 700;"><%= m.count %></span>
+                            </div>
+                        <% }) %>
+                    </div>
+                </div>
+            <% } %>
+
             <div class="panel">
-                <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--glass-border);">
-                    <i class="fa-solid fa-ticket" style="font-size: 24px; color: var(--primary-color);"></i>
-                    <h2 style="margin: 0;">Alle Tickets</h2>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--glass-border);">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <i class="fa-solid fa-ticket" style="font-size: 24px; color: var(--primary-color);"></i>
+                        <h2 style="margin: 0;">Alle Tickets (<%= Object.keys(tickets || {}).length %>)</h2>
+                    </div>
+                    <form action="/dashboard/tickets" method="GET" style="display: flex; gap: 8px;">
+                        <input type="text" name="q" class="form-control" value="<%= locals.searchQuery || '' %>" placeholder="User, ID oder Transkript suchen..." style="min-width: 240px;">
+                        <button type="submit" class="btn btn-primary" title="Suchen"><i class="fa-solid fa-magnifying-glass"></i></button>
+                        <% if (locals.searchQuery) { %>
+                            <a href="/dashboard/tickets" class="btn btn-outline" title="Zurücksetzen"><i class="fa-solid fa-xmark"></i></a>
+                        <% } %>
+                    </form>
                 </div>
 
                 <% if (Object.keys(tickets || {}).length === 0) { %>
-                    <div style="color: var(--text-muted); font-style: italic;">Keine Tickets vorhanden.</div>
+                    <div style="color: var(--text-muted); font-style: italic;">Keine Tickets gefunden.</div>
                 <% } else { %>
                     <div style="overflow-x: auto;">
                         <table class="table">
@@ -76,7 +102,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                <% Object.entries(tickets).reverse().forEach(([id, t]) => { %>
+                                <% Object.entries(tickets).forEach(([id, t]) => { %>
                                     <tr>
                                         <td><strong><%= t.username %></strong></td>
                                         <td><%= new Date(t.createdAt).toLocaleString('de-DE') %></td>

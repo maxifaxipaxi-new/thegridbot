@@ -13,7 +13,7 @@ import { startGiveawayScheduler } from './giveaways.js';
 import { startLobbyScheduler, handleLobbyInteraction, setupThreadDeleteListener } from './lobby-system.js';
 import { checkServerStatus, getExpirationInfo } from './server-ping.js';
 import { trackCommandUsed, trackCodeRedeem, trackWeeklyClaim, trackGiveawayJoin, trackNewMember, setupPresenceGameTracker } from './wrapped.js';
-import { cleanupExpiredColorRoles } from './store.js';
+import { cleanupExpiredColorRoles, redeemCodeForStore } from './store.js';
 
 dotenv.config();
 
@@ -732,44 +732,33 @@ client.on('interactionCreate', async (interaction) => {
 
     // /dashboard
     else if (commandName === 'dashboard') {
-      const member = interaction.member;
-      const hasRole = member.roles.cache.has('1294670974020616294');
-
-      if (hasRole) {
-        await interaction.reply({
-          content: 'Hier geht es zum Management-Dashboard: https://my.thegridcom.org/management',
-          flags: MessageFlags.Ephemeral
-        });
-      } else {
-        await interaction.reply({
-          content: 'Dein User-Dashboard findest du unter: https://my.thegridcom.org/dashboard',
-          flags: MessageFlags.Ephemeral
-        });
-      }
+      await interaction.reply({
+        content: '🔗 Dein **Userdashboard** findest du hier: https://my.thegridcom.org/dashboard',
+        flags: MessageFlags.Ephemeral
+      });
     }
 
     // /redeem
     else if (commandName === 'redeem') {
-      const codeInput = interaction.options.getString('code').toUpperCase();
-
-      const codeData = await db.getRedeemCode(codeInput);
-      if (!codeData) {
-        return interaction.reply({ content: '❌ Dieser Code existiert nicht oder ist ungültig.', flags: MessageFlags.Ephemeral });
-      }
-
-      if (codeData.active !== 1) {
-        return interaction.reply({ content: '❌ Dieser Code ist derzeit deaktiviert und kann nicht mehr eingelöst werden.', flags: MessageFlags.Ephemeral });
-      }
-
-      const hasRedeemed = await db.hasUserRedeemedCode(interaction.user.id, codeInput);
-      if (hasRedeemed) {
-        return interaction.reply({ content: '❌ Du hast diesen Code bereits eingelöst!', flags: MessageFlags.Ephemeral });
-      }
-
+      const codeInput = interaction.options.getString('code').trim().toUpperCase();
       try {
-        await db.redeemCodeForUser(interaction.user.id, codeInput, codeData.xp);
-        await trackCodeRedeem(interaction.user.id, codeData.xp);
-        await interaction.reply({ content: `✅ Code erfolgreich eingelöst! Du hast **${codeData.xp} XP** erhalten!`, flags: MessageFlags.Ephemeral });
+        const res = await redeemCodeForStore(interaction.user.id, codeInput);
+        if (!res.ok) {
+          return interaction.reply({ content: `❌ ${res.error}`, flags: MessageFlags.Ephemeral });
+        }
+        await trackCodeRedeem(interaction.user.id, 0);
+
+        const embed = new EmbedBuilder()
+          .setTitle('🎉 Code eingelöst!')
+          .setDescription(`Du hast den Code **\`${res.code}\`** erfolgreich eingelöst!\n\n🎁 **Erhalten:** **${res.title}**\n${res.subtitle}\n\nDein Frogi-Kontostand: **${res.frogis.toLocaleString('de-DE')} Frogis**`)
+          .setColor(res.accent || '#10b981')
+          .setThumbnail(interaction.user.displayAvatarURL())
+          .setFooter({
+            text: '🫵 | the grid.',
+            iconURL: 'https://my.thegridcom.org/public/logo.png'
+          });
+
+        await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
       } catch (err) {
         console.error('Fehler beim Einlösen des Codes:', err);
         await interaction.reply({ content: '❌ Es gab einen Fehler beim Einlösen des Codes.', flags: MessageFlags.Ephemeral });
@@ -807,22 +796,20 @@ client.on('interactionCreate', async (interaction) => {
 
     // /weekly
     else if (commandName === 'weekly') {
-      const user = await db.getUser(interaction.user.id);
       const now = Date.now();
-      const sevenDays = 7 * 24 * 60 * 60 * 1000;
-      
-      if (now - (user.lastWeeklyTimestamp || 0) >= sevenDays) {
-        const earnedFrogis = db.applyXpAndFrogis(user, 100);
-        user.lastWeeklyTimestamp = now;
-        
-        await checkLevelUp(client, interaction.guild, interaction.member, user);
-        await db.updateUser(interaction.user.id, user);
-        await db.recordUserXpHistory(interaction.user.id, 100, earnedFrogis, now);
+      const res = await db.claimWeeklyWithStreak(interaction.user.id, now);
+
+      if (res.ok) {
+        await checkLevelUp(client, interaction.guild, interaction.member, res.user);
         await trackWeeklyClaim(interaction.user.id, 100);
+
+        const streakLine = res.streak > 1
+          ? `\n🔥 **Streak:** ${res.streak} Wochen am Stück (+${res.streakBonus} Bonus-Frogis!)`
+          : '\n🔥 **Streak:** Woche 1 (hole dir nächste Woche wieder deinen Bonus für extra Frogis!)';
 
         const embed = new EmbedBuilder()
           .setTitle('🎁 Wöchentlicher Bonus')
-          .setDescription(`Du hast deinen wöchentlichen Bonus abgeholt!\n\n**+ 100 XP** & **+ ${earnedFrogis} Frogis** wurden dir gutgeschrieben.\nDu hast nun **${user.xp} XP** und **${user.frogis} Frogis**.`)
+          .setDescription(`Du hast deinen wöchentlichen Bonus abgeholt!\n\n**+ 100 XP** & **+ ${res.earnedFrogis} Frogis** wurden dir gutgeschrieben.${streakLine}\n\nDu hast nun **${res.user.xp} XP** und **${res.user.frogis} Frogis**.`)
           .setColor('#10b981')
           .setThumbnail(interaction.user.displayAvatarURL())
           .setFooter({
@@ -832,7 +819,7 @@ client.on('interactionCreate', async (interaction) => {
 
         await interaction.reply({ embeds: [embed] });
       } else {
-        const timeLeft = sevenDays - (now - user.lastWeeklyTimestamp);
+        const timeLeft = res.waitMs;
         const days = Math.floor(timeLeft / (1000 * 60 * 60 * 24));
         const hours = Math.floor((timeLeft % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
         const minutes = Math.max(1, Math.ceil((timeLeft % (1000 * 60 * 60)) / (1000 * 60)));

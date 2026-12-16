@@ -611,13 +611,16 @@
                     </div>
                     <div class="stat-sub">
                         <% if (weeklyClaimable) { %>
-                            <form action="/dashboard/weekly" method="POST" style="margin-top: 4px;">
+                            <form action="/dashboard/weekly" method="POST" style="margin-top: 4px; display: inline-block;">
                                 <button type="submit" title="+100 XP abholen" style="background: rgba(34,197,94,0.18); border: 1px solid rgba(34,197,94,0.4); color: #86efac; padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 5px;">
                                     <i class="fa-solid fa-gift"></i> +100
                                 </button>
                             </form>
                         <% } else { %>
                             <%= weeklyNextText.replace('Wieder verfügbar in ', '') %>
+                        <% } %>
+                        <% if (locals.weeklyStreak && weeklyStreak > 0) { %>
+                            <span style="margin-left: 6px; color: var(--accent-color); font-weight: 600;">· 🔥 <%= weeklyStreak %>W</span>
                         <% } %>
                     </div>
                 </div>
@@ -673,6 +676,62 @@
                 </div>
             <% } %>
         </section>
+
+        <% if (locals.weeklyQuests && weeklyQuests.quests) { %>
+            <section class="section-card">
+                <div class="section-head">
+                    <span class="section-title"><i class="fa-solid fa-list-check"></i> Wöchentliche Quests</span>
+                    <span class="xp-pill"><%= weeklyQuests.weekKey %></span>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px;">
+                    <% weeklyQuests.quests.forEach(q => { %>
+                        <div style="background: var(--bg-color); border: 1px solid <%= q.claimed ? 'rgba(34,197,94,0.35)' : 'var(--border-color)' %>; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600;">
+                                <span><i class="fa-solid <%= q.icon %>" style="color: var(--accent-color); margin-right: 6px;"></i><%= q.title %></span>
+                                <span style="color: #86efac; font-size: 12px; white-space: nowrap;">+<%= q.reward %></span>
+                            </div>
+                            <div class="progress-track" style="height: 6px; margin-bottom: 0;">
+                                <div class="progress-fill" style="width: <%= q.percent %>%; <%= q.claimed ? 'background: #22c55e;' : '' %>"></div>
+                            </div>
+                            <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-muted);">
+                                <span><%= q.progress %> / <%= q.target %></span>
+                                <% if (q.claimed) { %>
+                                    <span style="color: #86efac; font-weight: 600;"><i class="fa-solid fa-check"></i> Abgeholt</span>
+                                <% } else if (q.completed) { %>
+                                    <form action="/dashboard/quests/claim" method="POST" style="margin:0;">
+                                        <input type="hidden" name="questId" value="<%= q.id %>">
+                                        <button type="submit" style="background: rgba(34,197,94,0.18); border: 1px solid rgba(34,197,94,0.45); color: #86efac; padding: 2px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600; cursor: pointer; font-family: inherit;">
+                                            <i class="fa-solid fa-frog"></i> Abholen
+                                        </button>
+                                    </form>
+                                <% } %>
+                            </div>
+                        </div>
+                    <% }) %>
+                </div>
+            </section>
+        <% } %>
+
+        <% if (locals.achievements && achievements.length > 0) { %>
+            <section class="section-card">
+                <div class="section-head">
+                    <span class="section-title"><i class="fa-solid fa-medal"></i> Erfolge</span>
+                    <span class="xp-pill"><%= achievements.filter(a => a.unlocked).length %> / <%= achievements.length %></span>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                    <% achievements.forEach(a => { %>
+                        <span
+                            class="tag"
+                            title="<%= a.desc %>"
+                            style="<%= a.unlocked ? 'border-color: var(--accent-color); color: var(--text-main);' : 'opacity: 0.42;' %>"
+                        >
+                            <i class="fa-solid <%= a.icon %>" style="<%= a.unlocked ? 'color: var(--accent-color);' : 'color: var(--text-muted);' %>"></i>
+                            <%= a.title %>
+                        </span>
+                    <% }) %>
+                </div>
+            </section>
+        <% } %>
 
         <% if (wrappedEnabled && wrapped) { %>
             <section class="wrapped-row">

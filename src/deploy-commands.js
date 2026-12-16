@@ -22,7 +22,7 @@ const commands = [
 
   new SlashCommandBuilder()
     .setName('dashboard')
-    .setDescription('Zeigt den Link zum Bot-Dashboard (Nur für Teammitglieder).'),
+    .setDescription('Öffne dein Userdashboard auf my.thegridcom.org.'),
 
   new SlashCommandBuilder()
     .setName('streamer')
@@ -38,10 +38,10 @@ const commands = [
 
   new SlashCommandBuilder()
     .setName('redeem')
-    .setDescription('Löse einen aktiven XP-Code aus dem Stream ein.')
+    .setDescription('Löse einen Redeem-Code für Frogis oder Store-Items ein.')
     .addStringOption(option =>
       option.setName('code')
-        .setDescription('Der Code aus dem Stream')
+        .setDescription('Dein Redeem-Code')
         .setRequired(true)
     ),
 

@@ -188,6 +188,7 @@ export async function purchaseColorRole(client, guildId, userId, rawHex) {
 
     const expiresAt = Date.now() + THIRTY_DAYS_MS;
     await db.setUserColorRole(userId, role.id, hex, expiresAt);
+    await db.recordStorePurchase(userId, 'color_role_30d', STORE_CORE_ITEMS.color_role_30d.name, price);
     return { ok: true, frogis: deduct.frogis, hex, expiresAt };
   } catch (err) {
     console.error('Fehler beim Erstellen der Farbrolle:', err);
@@ -230,6 +231,7 @@ export async function purchaseStoreItem(client, guildId, userId, itemId, extra =
       return { ok: false, error: `Nicht genug Frogis (benötigt: ${item.price}, aktuell: ${deduct.frogis}).` };
     }
     const expiresAt = await db.activateXpBoost(userId, item.durationMs);
+    await db.recordStorePurchase(userId, item.id, item.name, item.price);
     return { ok: true, frogis: deduct.frogis, message: `${item.name} aktiviert!`, expiresAt };
   }
 
@@ -240,6 +242,7 @@ export async function purchaseStoreItem(client, guildId, userId, itemId, extra =
       return { ok: false, error: `Nicht genug Frogis (benötigt: ${item.price}, aktuell: ${deduct.frogis}).` };
     }
     const expiresAt = await db.activateLeaderboardHighlight(userId, item.durationMs);
+    await db.recordStorePurchase(userId, item.id, item.name, item.price);
     return { ok: true, frogis: deduct.frogis, message: 'Leaderboard-Highlight für 30 Tage aktiviert!', expiresAt };
   }
 
@@ -250,6 +253,7 @@ export async function purchaseStoreItem(client, guildId, userId, itemId, extra =
       return { ok: false, error: `Nicht genug Frogis (benötigt: ${item.price}, aktuell: ${deduct.frogis}).` };
     }
     await db.incrementSoundboardSlots(userId);
+    await db.recordStorePurchase(userId, item.id, item.name, item.price);
     return { ok: true, frogis: deduct.frogis, message: 'Soundboard-Slot freigeschaltet! Du kannst deinen Sound unten im Inventar einreichen.' };
   }
 
@@ -264,6 +268,7 @@ export async function purchaseStoreItem(client, guildId, userId, itemId, extra =
       return { ok: false, error: `Nicht genug Frogis (benötigt: ${item.price}, aktuell: ${deduct.frogis}).` };
     }
     await db.unlockStoreItem(userId, 'status_quote_unlock');
+    await db.recordStorePurchase(userId, item.id, item.name, item.price);
     return { ok: true, frogis: deduct.frogis, message: 'Status-Quote freigeschaltet! Lege deinen Spruch im Inventar fest.' };
   }
 
@@ -274,6 +279,7 @@ export async function purchaseStoreItem(client, guildId, userId, itemId, extra =
       return { ok: false, error: `Nicht genug Frogis (benötigt: ${item.price}, aktuell: ${deduct.frogis}).` };
     }
     const expiresAt = await db.activateTimedPerk(userId, 'stream_highlight_expires_at', item.durationMs);
+    await db.recordStorePurchase(userId, item.id, item.name, item.price);
     return { ok: true, frogis: deduct.frogis, message: 'Stream-Shoutout-Highlight für 30 Tage aktiviert!', expiresAt };
   }
 
@@ -284,6 +290,7 @@ export async function purchaseStoreItem(client, guildId, userId, itemId, extra =
       return { ok: false, error: `Nicht genug Frogis (benötigt: ${item.price}, aktuell: ${deduct.frogis}).` };
     }
     const expiresAt = await db.activateTimedPerk(userId, 'vc_boost_expires_at', item.durationMs);
+    await db.recordStorePurchase(userId, item.id, item.name, item.price);
     return { ok: true, frogis: deduct.frogis, message: 'Dynamic-VC Preset & Bitrate-Boost für 30 Tage aktiviert!', expiresAt };
   }
 
@@ -308,6 +315,7 @@ export async function purchaseStoreItem(client, guildId, userId, itemId, extra =
     }
     await db.addGiveawayEntry(giveawayId, userId);
     await db.addGiveawayExtraTicket(giveawayId, userId);
+    await db.recordStorePurchase(userId, 'giveaway_extra_ticket', STORE_CORE_ITEMS.giveaway_extra_ticket.name, price);
     return { ok: true, frogis: deduct.frogis, message: `Zusatzlos für „${targetGiveaway.title}“ gesichert!` };
   }
 
@@ -325,6 +333,7 @@ export async function purchaseStoreItem(client, guildId, userId, itemId, extra =
     }
     await db.unlockStoreItem(userId, titleItem.id);
     await db.equipUserCosmetic(userId, { title: titleItem.id });
+    await db.recordStorePurchase(userId, titleItem.id, `Titel: ${titleItem.label}`, titleItem.price);
     return { ok: true, frogis: deduct.frogis, message: `Titel „${titleItem.label}“ freigeschaltet & ausgerüstet!` };
   }
 
@@ -341,6 +350,7 @@ export async function purchaseStoreItem(client, guildId, userId, itemId, extra =
     }
     await db.unlockStoreItem(userId, accentItem.id);
     await db.equipUserCosmetic(userId, { accent: accentItem.hex });
+    await db.recordStorePurchase(userId, accentItem.id, `Akzent: ${accentItem.label}`, accentItem.price);
     return { ok: true, frogis: deduct.frogis, message: `Akzentfarbe „${accentItem.label}“ freigeschaltet & aktiviert!` };
   }
 
@@ -357,8 +367,121 @@ export async function purchaseStoreItem(client, guildId, userId, itemId, extra =
     }
     await db.unlockStoreItem(userId, cardTheme.id);
     await db.equipUserCosmetic(userId, { cardTheme: cardTheme.id });
+    await db.recordStorePurchase(userId, cardTheme.id, `Karten: ${cardTheme.label}`, cardTheme.price);
     return { ok: true, frogis: deduct.frogis, message: `Kartenrücken „${cardTheme.label}“ freigeschaltet & ausgerüstet!` };
   }
 
   return { ok: false, error: 'Dieser Artikel ist aktuell nicht in der Rotation.' };
+}
+
+export function getAllRedeemableStoreItems() {
+  const items = [];
+  for (const t of STORE_TITLES) {
+    items.push({ id: t.id, label: `Titel: ${t.emoji} ${t.label}`, icon: 'fa-tag', desc: t.desc });
+  }
+  for (const a of STORE_ACCENTS) {
+    items.push({ id: a.id, label: `Akzentfarbe: ${a.label}`, icon: 'fa-palette', desc: 'Färbt das gesamte Dashboard in deinem Wunsch-Akzent ein.' });
+  }
+  for (const c of STORE_CARD_THEMES) {
+    items.push({ id: c.id, label: `Kartenrücken: ${c.label}`, icon: 'fa-layer-group', desc: c.desc });
+  }
+  const perkIds = ['xp_boost_24h', 'xp_boost_48h', 'leaderboard_highlight_30d', 'soundboard_slot', 'status_quote_unlock', 'stream_highlight_30d', 'vc_boost_30d'];
+  for (const pid of perkIds) {
+    const p = STORE_CORE_ITEMS[pid];
+    if (p) items.push({ id: p.id, label: p.name, icon: p.icon, desc: p.desc });
+  }
+  return items;
+}
+
+export async function redeemCodeForStore(userId, rawCode) {
+  const claim = await db.tryClaimRedeemCodeAtomic(userId, rawCode);
+  if (!claim.ok) return claim;
+
+  if (claim.rewardType === 'frogis') {
+    return {
+      ok: true,
+      code: claim.code,
+      rewardType: 'frogis',
+      title: `+${claim.frogisAmount.toLocaleString('de-DE')} Frogis`,
+      subtitle: 'Direkt auf dein Frogi-Konto gutgeschrieben.',
+      icon: 'fa-frog',
+      accent: '#22c55e',
+      frogis: claim.frogis
+    };
+  }
+
+  const itemId = claim.itemId;
+  const titleObj = STORE_TITLES.find(t => t.id === itemId);
+  if (titleObj) {
+    await db.unlockStoreItem(userId, titleObj.id);
+    await db.equipUserCosmetic(userId, { title: titleObj.id });
+    return {
+      ok: true,
+      code: claim.code,
+      rewardType: 'item',
+      title: `${titleObj.emoji} ${titleObj.label}`,
+      subtitle: 'Profil-Titel freigeschaltet & direkt ausgerüstet.',
+      icon: 'fa-tag',
+      accent: '#f97316',
+      frogis: claim.frogis
+    };
+  }
+
+  const accentObj = STORE_ACCENTS.find(a => a.id === itemId);
+  if (accentObj) {
+    await db.unlockStoreItem(userId, accentObj.id);
+    await db.equipUserCosmetic(userId, { accent: accentObj.hex });
+    return {
+      ok: true,
+      code: claim.code,
+      rewardType: 'item',
+      title: `Akzentfarbe: ${accentObj.label}`,
+      subtitle: 'Akzentfarbe freigeschaltet & aktiviert.',
+      icon: 'fa-palette',
+      accent: accentObj.hex,
+      frogis: claim.frogis
+    };
+  }
+
+  const cardObj = STORE_CARD_THEMES.find(c => c.id === itemId);
+  if (cardObj) {
+    await db.unlockStoreItem(userId, cardObj.id);
+    await db.equipUserCosmetic(userId, { cardTheme: cardObj.id });
+    return {
+      ok: true,
+      code: claim.code,
+      rewardType: 'item',
+      title: `Kartenrücken: ${cardObj.label}`,
+      subtitle: 'Blackjack-Kartenrücken freigeschaltet & ausgerüstet.',
+      icon: 'fa-layer-group',
+      accent: '#06b6d4',
+      frogis: claim.frogis
+    };
+  }
+
+  const core = STORE_CORE_ITEMS[itemId];
+  if (itemId === 'xp_boost_24h' || itemId === 'xp_boost_48h') {
+    await db.activateXpBoost(userId, core.durationMs);
+  } else if (itemId === 'leaderboard_highlight_30d') {
+    await db.activateLeaderboardHighlight(userId, core.durationMs);
+  } else if (itemId === 'soundboard_slot') {
+    await db.incrementSoundboardSlots(userId);
+  } else if (itemId === 'status_quote_unlock') {
+    await db.unlockStoreItem(userId, 'status_quote_unlock');
+  } else if (itemId === 'stream_highlight_30d') {
+    await db.activateTimedPerk(userId, 'stream_highlight_expires_at', core.durationMs);
+  } else if (itemId === 'vc_boost_30d') {
+    await db.activateTimedPerk(userId, 'vc_boost_expires_at', core.durationMs);
+  }
+
+  return {
+    ok: true,
+    code: claim.code,
+    rewardType: 'item',
+    title: core ? core.name : (itemId || 'Store-Item'),
+    subtitle: core ? core.desc : 'In deinem Inventar verfügbar.',
+    icon: core ? core.icon : 'fa-gift',
+    accent: '#f97316',
+    frogis: claim.frogis
+  };
 }

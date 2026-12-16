@@ -14,8 +14,9 @@ import { startRadio, stopRadio } from '../radio.js';
 import { checkServerStatus, getExpirationInfo } from '../server-ping.js';
 import { buildWrappedViewData, buildWrappedShareData, getLiveGuildSnapshot, formatVoiceDuration, trackWeeklyClaim } from '../wrapped.js';
 import { startBlackjackGame, playBlackjackAction, getActiveBlackjackGame } from '../play.js';
-import { getStoreRotation, getTitleById, purchaseStoreItem, STORE_TITLES, STORE_ACCENTS, STORE_CARD_THEMES, STORE_CORE_ITEMS } from '../store.js';
+import { getStoreRotation, getTitleById, purchaseStoreItem, getAllRedeemableStoreItems, redeemCodeForStore, STORE_TITLES, STORE_ACCENTS, STORE_CARD_THEMES, STORE_CORE_ITEMS } from '../store.js';
 import { ADVENT_DOORS, EASTER_EGG_IDS, getActiveAdventDay, openAdventDoor } from '../seasons.js';
+import { getUserWeeklyQuests, claimUserWeeklyQuest, syncAndGetUserAchievements } from '../progression.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -268,6 +269,7 @@ export function startDashboard(client) {
       const userData = userResponse.data;
 
       // Verify guild membership, join date, role and permissions in the specific guild using Bot API
+      const ADMIN_ROLE_ID = '1524788496345075762';
       let isTeam = false;
       let isOwner = (userData.id === OWNER_ID);
       let isAdmin = isOwner;
@@ -284,6 +286,9 @@ export function startDashboard(client) {
         if (TEAM_ROLE_ID && roles.includes(TEAM_ROLE_ID)) {
           isTeam = true;
         }
+        if (roles.includes(ADMIN_ROLE_ID)) {
+          isAdmin = true;
+        }
       } catch (err) {
         console.error('Error fetching guild member (User might not be in the server or Bot lacks permissions):', err.response?.status);
       }
@@ -298,7 +303,7 @@ export function startDashboard(client) {
               if (!joinedAt && member.joinedAt) {
                 joinedAt = member.joinedAt.toISOString();
               }
-              if (member.permissions.has(PermissionFlagsBits.Administrator)) {
+              if (member.roles.cache.has(ADMIN_ROLE_ID)) {
                 isAdmin = true;
               }
               if (TEAM_ROLE_ID && member.roles.cache.has(TEAM_ROLE_ID)) {
@@ -454,6 +459,8 @@ export function startDashboard(client) {
       const newYearClaimed = res.locals.seasonConfig?.newyearEnabled
         ? await db.hasClaimedNewYear(userId, res.locals.seasonConfig.year)
         : false;
+      const weeklyQuests = await getUserWeeklyQuests(userId);
+      const achievements = await syncAndGetUserAchievements(userId);
 
       // Compute join duration
       let joinedFormatted = null;
@@ -495,6 +502,9 @@ export function startDashboard(client) {
         cosmetics,
         activeTitleObj,
         newYearClaimed,
+        weeklyStreak: userProfile?.weekly_streak || 0,
+        weeklyQuests,
+        achievements,
         wrappedEnabled,
         wrapped: wrappedData,
         canAccessAdmin,
@@ -546,12 +556,11 @@ export function startDashboard(client) {
   app.post('/dashboard/weekly', checkUser, async (req, res) => {
     try {
       const userId = req.session.user.id;
-      const user = await db.getUser(userId);
       const now = Date.now();
-      const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+      const resClaim = await db.claimWeeklyWithStreak(userId, now);
 
-      if (now - (user.lastWeeklyTimestamp || 0) < sevenDaysMs) {
-        const left = sevenDaysMs - (now - user.lastWeeklyTimestamp);
+      if (!resClaim.ok) {
+        const left = resClaim.waitMs;
         const d = Math.floor(left / (1000 * 60 * 60 * 24));
         const h = Math.floor((left % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
         const m = Math.max(1, Math.ceil((left % (1000 * 60 * 60)) / (1000 * 60)));
@@ -559,24 +568,32 @@ export function startDashboard(client) {
         return res.redirect('/dashboard?error=' + encodeURIComponent(`Weekly noch nicht verfügbar (noch ${waitText}).`));
       }
 
-      const earnedFrogis = db.applyXpAndFrogis(user, 100);
-      user.lastWeeklyTimestamp = now;
-
       if (client.isReady()) {
         const guild = client.guilds.cache.get(GUILD_ID);
         if (guild) {
           const member = await guild.members.fetch(userId).catch(() => null);
-          await checkLevelUp(client, guild, member, user);
+          await checkLevelUp(client, guild, member, resClaim.user);
         }
       }
 
-      await db.updateUser(userId, user);
-      await db.recordUserXpHistory(userId, 100, earnedFrogis, now);
       await trackWeeklyClaim(userId, 100);
-      res.redirect('/dashboard?success=' + encodeURIComponent(`Wöchentlicher Bonus (+100 XP, +${earnedFrogis} Frogis) erfolgreich abgeholt!`));
+      const streakTxt = resClaim.streak > 1 ? ` · 🔥 Streak ${resClaim.streak} (+${resClaim.streakBonus} Bonus)` : '';
+      res.redirect('/dashboard?success=' + encodeURIComponent(`Wöchentlicher Bonus (+100 XP, +${resClaim.earnedFrogis} Frogis${streakTxt}) abgeholt!`));
     } catch (err) {
       console.error('Fehler beim Abholen des Weekly-Bonus im Dashboard:', err);
       res.redirect('/dashboard?error=' + encodeURIComponent('Fehler beim Abholen des Weekly-Bonus.'));
+    }
+  });
+
+  app.post('/dashboard/quests/claim', checkUser, async (req, res) => {
+    try {
+      const result = await claimUserWeeklyQuest(req.session.user.id, req.body?.questId);
+      if (!result.ok) {
+        return res.redirect('/dashboard?error=' + encodeURIComponent(result.error));
+      }
+      res.redirect('/dashboard?success=' + encodeURIComponent(`Quest abgeschlossen! +${result.reward} Frogis gutgeschrieben.`));
+    } catch (err) {
+      res.redirect('/dashboard?error=' + encodeURIComponent('Fehler beim Abholen der Quest-Belohnung.'));
     }
   });
 
@@ -825,7 +842,19 @@ export function startDashboard(client) {
     }
   });
 
-  app.post('/management/soundboard/review', checkAuth, async (req, res) => {
+  app.post('/api/store/redeem', checkUser, async (req, res) => {
+    try {
+      const result = await redeemCodeForStore(req.session.user.id, req.body?.code);
+      if (!result.ok) {
+        return res.status(400).json(result);
+      }
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ ok: false, error: 'Fehler beim Einlösen des Codes.' });
+    }
+  });
+
+  app.post('/management/soundboard/review', checkAdmin, async (req, res) => {
     try {
       const { id, decision } = req.body || {};
       const status = decision === 'approve' ? 'approved' : 'rejected';
@@ -1065,7 +1094,6 @@ export function startDashboard(client) {
   app.get('/admin', checkAuth, (req, res) => res.redirect('/management'));
 
   app.get('/management', checkAuth, async (req, res) => {
-    // Determine Bot Status and Member count
     let botStatus = client.isReady() ? 'Online' : 'Offline';
     let targetGuildMemberCount = 'N/A';
     let totalGuilds = client.guilds.cache.size;
@@ -1079,15 +1107,6 @@ export function startDashboard(client) {
       }
     } else {
       botPing = 0;
-      // Optionally fetch member count via REST if bot is offline
-      try {
-        const guildRes = await axios.get(`https://discord.com/api/guilds/${GUILD_ID}?with_counts=true`, {
-          headers: { Authorization: `Bot ${BOT_TOKEN}` }
-        });
-        targetGuildMemberCount = guildRes.data.approximate_member_count || 'N/A';
-      } catch (e) {
-        // Ignore
-      }
     }
 
     const stats = {
@@ -1098,27 +1117,22 @@ export function startDashboard(client) {
       targetGuildMembers: targetGuildMemberCount
     };
 
-    const wrappedEnabled = await db.isWrappedEnabled();
-    
-    res.render('dashboard', { user: req.session.user, stats, wrappedEnabled, error: req.query.error, success: req.query.success });
+    const period = ['24h', '7d', '30d', '90d'].includes(req.query.period) ? req.query.period : '24h';
+    const live = await getLiveGuildSnapshot(client, GUILD_ID);
+    const history = await db.getStatusBoardStats(period);
+
+    res.render('dashboard', {
+      user: req.session.user,
+      stats,
+      live,
+      history,
+      formatVoiceDuration,
+      error: req.query.error,
+      success: req.query.success
+    });
   });
 
-  app.get('/management/status', checkAuth, async (req, res) => {
-    try {
-      const period = ['24h', '7d', '30d', '90d'].includes(req.query.period) ? req.query.period : '24h';
-      const live = getLiveGuildSnapshot(client, GUILD_ID);
-      const history = await db.getStatusBoardStats(period);
-      res.render('status_board', {
-        user: req.session.user,
-        live,
-        history,
-        formatVoiceDuration
-      });
-    } catch (err) {
-      console.error('Fehler beim Laden des Live-Status-Boards:', err);
-      res.redirect('/management?error=Fehler beim Laden des Live-Status-Boards');
-    }
-  });
+  app.get('/management/status', checkAuth, (req, res) => res.redirect('/management'));
 
   app.get('/api/management/status', checkAuth, async (req, res) => {
     try {
@@ -1131,7 +1145,25 @@ export function startDashboard(client) {
     }
   });
 
-  app.get('/management/saisons', checkAuth, async (req, res) => {
+  app.get('/management/economy', checkAdmin, async (req, res) => {
+    try {
+      const economy = await db.getEconomyStats();
+      for (const h of economy.topHolders) {
+        let username = h.id;
+        if (client.isReady()) {
+          const u = await client.users.fetch(h.id).catch(() => null);
+          if (u) username = u.username;
+        }
+        h.username = username;
+      }
+      res.render('economy', { user: req.session.user, economy });
+    } catch (err) {
+      console.error('Fehler beim Laden des Wirtschafts-Monitors:', err);
+      res.redirect('/management?error=Fehler beim Laden des Wirtschafts-Monitors');
+    }
+  });
+
+  app.get('/management/saisons', checkAdmin, async (req, res) => {
     try {
       const config = await db.getSeasonConfig();
       const selectedYear = parseInt(req.query.year, 10) || config.year;
@@ -1258,7 +1290,29 @@ export function startDashboard(client) {
 
   // Ticket Management Routes (Mods/Team)
   app.get('/dashboard/tickets', checkAuth, async (req, res) => {
-    const tickets = await db.getTickets();
+    const q = String(req.query.q || '').trim();
+    const matchedRows = await db.searchTickets(q);
+    const tickets = {};
+    for (const r of matchedRows) {
+      tickets[r.channelId] = {
+        userId: r.userId,
+        username: r.username,
+        createdAt: r.createdAt,
+        status: r.status,
+        closedByTag: r.closed_by_tag || null,
+        hasTranscript: Boolean(r.transcript && r.transcript.length > 0)
+      };
+    }
+    const modStats = await db.getTicketModeratorStats();
+    if (client.isReady()) {
+      for (const m of modStats) {
+        if (!m.modTag || m.modTag === m.modId) {
+          const u = await client.users.fetch(m.modId).catch(() => null);
+          if (u) m.modTag = u.username;
+        }
+      }
+    }
+
     let channels = [];
     if (client.isReady()) {
       const guild = client.guilds.cache.get(GUILD_ID);
@@ -1273,6 +1327,8 @@ export function startDashboard(client) {
       user: req.session.user, 
       tickets, 
       channels,
+      searchQuery: q,
+      modStats,
       errorMsg: req.query.error,
       successMsg: req.query.success 
     });
@@ -1358,6 +1414,14 @@ export function startDashboard(client) {
       if (client.isReady()) {
         const channel = client.channels.cache.get(ticketId);
         if (channel) {
+           try {
+             const fetched = await channel.messages.fetch({ limit: 100 });
+             const transcript = Array.from(fetched.values())
+               .reverse()
+               .map(m => `[${new Date(m.createdTimestamp).toLocaleString('de-DE')}] ${m.author?.tag || m.author?.id}: ${m.content || (m.embeds?.length ? '[Embed]' : '')}`)
+               .join('\n');
+             await db.saveTicketTranscript(ticketId, transcript, req.session.user.id, req.session.user.username);
+           } catch {}
            await channel.permissionOverwrites.edit(ticketData.userId, { SendMessages: false }).catch(() => {});
            
            const closeEmbed = new EmbedBuilder()
@@ -1412,113 +1476,241 @@ export function startDashboard(client) {
     res.redirect('/dashboard/tickets');
   });
 
-  // Ban Management Routes (Mods/Team)
+  // Moderation & Ban Management Routes (Mods/Team)
   app.get('/dashboard/bans', checkAuth, async (req, res) => {
     let bans = [];
+    let members = [];
     if (client.isReady()) {
       try {
         const guild = await client.guilds.fetch(GUILD_ID);
         const fetchedBans = await guild.bans.fetch();
         bans = fetchedBans.map(ban => ({
-          user: ban.user, // Passing the full user object so bans.ejs can access ban.user.tag and ban.user.displayAvatarURL
+          user: ban.user,
           userId: ban.user.id,
           reason: ban.reason || 'Kein Grund angegeben'
         }));
+        const fetchedMembers = await guild.members.fetch().catch(() => guild.members.cache);
+        members = Array.from(fetchedMembers.values())
+          .filter(m => !m.user.bot)
+          .map(m => ({
+            id: m.id,
+            tag: m.user.tag,
+            displayName: m.displayName,
+            inVoice: Boolean(m.voice?.channelId),
+            voiceMuted: Boolean(m.voice?.serverMute),
+            timedOut: Boolean(m.communicationDisabledUntilTimestamp && m.communicationDisabledUntilTimestamp > Date.now())
+          }))
+          .sort((a, b) => a.displayName.localeCompare(b.displayName));
       } catch (err) {
-        console.error('Fehler beim Abrufen der Bans:', err);
+        console.error('Fehler beim Abrufen der Moderation-Daten:', err);
       }
     }
-    
-    // Pagination
-    const page = parseInt(req.query.page) || 1;
-    const limit = 10;
-    const startIndex = (page - 1) * limit;
-    const endIndex = page * limit;
-    const totalPages = Math.ceil(bans.length / limit) || 1;
-    const paginatedBans = bans.slice(startIndex, endIndex);
 
-    res.render('bans', { user: req.session.user, bans: paginatedBans, currentPage: page, totalPages, errorMsg: req.query.error, successMsg: req.query.success });
+    const page = parseInt(req.query.page, 10) || 1;
+    const limit = 10;
+    const totalPages = Math.ceil(bans.length / limit) || 1;
+    const paginatedBans = bans.slice((page - 1) * limit, page * limit);
+    const modLogs = await db.getModActionLogs(60);
+    const warnings = await db.getRecentWarnings(40);
+
+    res.render('bans', {
+      user: req.session.user,
+      bans: paginatedBans,
+      members,
+      modLogs,
+      warnings,
+      currentPage: page,
+      totalPages,
+      errorMsg: req.query.error,
+      successMsg: req.query.success
+    });
   });
 
-   // ==========================================
-  // CREATOR PROGRAM (Redeem Codes)
+  app.post('/dashboard/moderation/action', checkAuth, async (req, res) => {
+    const userId = String(req.body?.userId || '').trim();
+    const action = String(req.body?.action || '').trim();
+    const reason = String(req.body?.reason || '').trim() || 'Über Dashboard Moderation';
+    const durationMin = Math.max(1, Math.min(40320, parseInt(req.body?.duration, 10) || 10));
+    const mod = req.session.user;
+    const modTag = mod.username || mod.id;
+
+    if (!userId || !action) {
+      return res.redirect('/dashboard/bans?error=' + encodeURIComponent('Bitte User und Aktion auswählen.'));
+    }
+    if (!client.isReady()) {
+      return res.redirect('/dashboard/bans?error=' + encodeURIComponent('Bot ist offline.'));
+    }
+
+    try {
+      const guild = await client.guilds.fetch(GUILD_ID);
+      const member = await guild.members.fetch(userId).catch(() => null);
+      const targetTag = member?.user?.tag || userId;
+
+      if (action === 'warn') {
+        if (!member) return res.redirect('/dashboard/bans?error=' + encodeURIComponent('Mitglied nicht auf dem Server gefunden.'));
+        let dmSent = false;
+        try {
+          const warnEmbed = new EmbedBuilder()
+            .setTitle('⚠️ Verwarnung auf the grid.')
+            .setDescription(`Du wurdest von einem Teammitglied verwarnt.\n\n**Begründung:** ${reason}`)
+            .setColor('#ef4444')
+            .setTimestamp()
+            .setFooter({ text: 'the grid. Moderation' });
+          await member.user.send({ embeds: [warnEmbed] });
+          dmSent = true;
+        } catch {}
+        await db.addUserWarning(userId, mod.id, modTag, reason);
+        await db.addModActionLog({
+          action: 'Verwarnung',
+          targetUserId: userId,
+          targetTag,
+          moderatorId: mod.id,
+          moderatorTag: modTag,
+          details: dmSent ? 'DM zugestellt' : 'DM blockiert',
+          reason
+        });
+        return res.redirect('/dashboard/bans?success=' + encodeURIComponent(`${targetTag} verwarnt (${dmSent ? 'DM gesendet' : 'DM nicht zustellbar'}).`));
+      }
+
+      if (action === 'timeout') {
+        if (!member) return res.redirect('/dashboard/bans?error=' + encodeURIComponent('Mitglied nicht gefunden.'));
+        await member.timeout(durationMin * 60 * 1000, `${reason} (Mod: ${modTag})`);
+        await db.addModActionLog({
+          action: 'Timeout',
+          targetUserId: userId,
+          targetTag,
+          moderatorId: mod.id,
+          moderatorTag: modTag,
+          details: `${durationMin} Min.`,
+          reason
+        });
+        return res.redirect('/dashboard/bans?success=' + encodeURIComponent(`${targetTag} für ${durationMin} Min. getimeoutet.`));
+      }
+
+      if (action === 'untimeout') {
+        if (!member) return res.redirect('/dashboard/bans?error=' + encodeURIComponent('Mitglied nicht gefunden.'));
+        await member.timeout(null, `Timeout aufgehoben (Mod: ${modTag})`);
+        await db.addModActionLog({
+          action: 'Timeout aufgehoben',
+          targetUserId: userId,
+          targetTag,
+          moderatorId: mod.id,
+          moderatorTag: modTag,
+          details: '',
+          reason
+        });
+        return res.redirect('/dashboard/bans?success=' + encodeURIComponent(`Timeout für ${targetTag} aufgehoben.`));
+      }
+
+      if (action === 'vc_mute' || action === 'vc_unmute') {
+        if (!member || !member.voice?.channelId) {
+          return res.redirect('/dashboard/bans?error=' + encodeURIComponent('Mitglied befindet sich aktuell in keinem Voice-Channel.'));
+        }
+        const mute = action === 'vc_mute';
+        await member.voice.setMute(mute, `${reason} (Mod: ${modTag})`);
+        await db.addModActionLog({
+          action: mute ? 'Voice-Mute' : 'Voice-Unmute',
+          targetUserId: userId,
+          targetTag,
+          moderatorId: mod.id,
+          moderatorTag: modTag,
+          details: member.voice.channel?.name || '',
+          reason
+        });
+        return res.redirect('/dashboard/bans?success=' + encodeURIComponent(`${targetTag} im Voice ${mute ? 'gemutet' : 'entmutet'}.`));
+      }
+
+      if (action === 'vc_kick') {
+        if (!member || !member.voice?.channelId) {
+          return res.redirect('/dashboard/bans?error=' + encodeURIComponent('Mitglied befindet sich aktuell in keinem Voice-Channel.'));
+        }
+        const chName = member.voice.channel?.name || '';
+        await member.voice.disconnect(`${reason} (Mod: ${modTag})`);
+        await db.addModActionLog({
+          action: 'Voice-Kick',
+          targetUserId: userId,
+          targetTag,
+          moderatorId: mod.id,
+          moderatorTag: modTag,
+          details: chName,
+          reason
+        });
+        return res.redirect('/dashboard/bans?success=' + encodeURIComponent(`${targetTag} aus dem Voice gekickt.`));
+      }
+
+      if (action === 'kick') {
+        if (!member) return res.redirect('/dashboard/bans?error=' + encodeURIComponent('Mitglied nicht gefunden.'));
+        await member.kick(`${reason} (Mod: ${modTag})`);
+        await db.addModActionLog({
+          action: 'Server-Kick',
+          targetUserId: userId,
+          targetTag,
+          moderatorId: mod.id,
+          moderatorTag: modTag,
+          details: '',
+          reason
+        });
+        return res.redirect('/dashboard/bans?success=' + encodeURIComponent(`${targetTag} vom Server gekickt.`));
+      }
+
+      return res.redirect('/dashboard/bans?error=' + encodeURIComponent('Unbekannte Aktion.'));
+    } catch (err) {
+      console.error('Fehler bei Moderation-Aktion:', err);
+      return res.redirect('/dashboard/bans?error=' + encodeURIComponent('Aktion fehlgeschlagen (evtl. fehlende Rechte oder höhere Rolle).'));
+    }
+  });
+
+  // ==========================================
+  // REDEEM CODES (Admin Only)
   // ==========================================
 
-  app.get('/dashboard/creator-program', checkAuth, async (req, res) => {
+  app.get('/management/codes', checkAdmin, async (req, res) => {
     try {
       const codes = await db.getAllRedeemCodes();
-      res.render('creator_admin', { user: req.session.user, codes });
+      const storeItems = getAllRedeemableStoreItems();
+      res.render('creator_admin', {
+        user: req.session.user,
+        codes,
+        storeItems,
+        error: req.query.error || null,
+        success: req.query.success || null
+      });
     } catch (err) {
-      res.render('creator_admin', { user: req.session.user, codes: [], error: 'Fehler beim Laden der Codes.' });
+      res.render('creator_admin', { user: req.session.user, codes: [], storeItems: [], error: 'Fehler beim Laden der Codes.', success: null });
     }
   });
 
-  app.post('/api/creator-program/codes', checkAuth, async (req, res) => {
+  app.post('/api/codes/create', checkAdmin, async (req, res) => {
     try {
-      let { code, xp } = req.body;
-      if (!code) {
-        // Generate random 8 chars
+      let { code, rewardType, frogisAmount, itemId, maxUses } = req.body || {};
+      if (!code || !String(code).trim()) {
         code = Math.random().toString(36).substring(2, 10).toUpperCase();
       }
-      if (!xp || isNaN(xp)) xp = 100;
-      
-      await db.createRedeemCode(code, parseInt(xp, 10));
-      res.redirect('/dashboard/creator-program');
+      await db.createRedeemCode(code, { rewardType, frogisAmount, itemId, maxUses });
+      res.redirect('/management/codes?success=' + encodeURIComponent(`Code ${String(code).trim().toUpperCase()} erstellt.`));
     } catch (err) {
       console.error(err);
-      res.status(500).send('Fehler beim Erstellen des Codes');
+      res.redirect('/management/codes?error=' + encodeURIComponent('Code konnte nicht erstellt werden (evtl. existiert er bereits).'));
     }
   });
 
-  app.post('/api/creator-program/codes/:code/update', checkAuth, async (req, res) => {
+  app.post('/api/codes/:code/toggle', checkAdmin, async (req, res) => {
     try {
-      const code = req.params.code;
-      const active = req.body.active === 'on' ? 1 : 0;
-      const show_in_stream = req.body.show_in_stream === 'on' ? 1 : 0;
-      
-      // If setting show_in_stream to 1, deactivate others from stream
-      if (show_in_stream === 1) {
-        const dbInstance = await db.dbPromise;
-        await dbInstance.run(`UPDATE redeem_codes SET show_in_stream = 0`);
-      }
-      
-      await db.updateRedeemCode(code, active, show_in_stream);
-      res.redirect('/dashboard/creator-program');
+      const existing = await db.getRedeemCode(req.params.code);
+      if (!existing) return res.redirect('/management/codes?error=Code nicht gefunden.');
+      await db.updateRedeemCode(req.params.code, existing.active === 1 ? 0 : 1, 0);
+      res.redirect('/management/codes?success=Status aktualisiert.');
     } catch (err) {
-      console.error(err);
-      res.status(500).send('Fehler beim Aktualisieren des Codes');
+      res.redirect('/management/codes?error=Fehler beim Aktualisieren.');
     }
   });
 
-  app.post('/api/creator-program/codes/:code/delete', checkAuth, async (req, res) => {
+  app.post('/api/codes/:code/delete', checkAdmin, async (req, res) => {
     try {
       await db.deleteRedeemCode(req.params.code);
-      res.redirect('/dashboard/creator-program');
+      res.redirect('/management/codes?success=Code gelöscht.');
     } catch (err) {
-      console.error(err);
-      res.status(500).send('Fehler beim Löschen des Codes');
-    }
-  });
-
-  // OBS Overlay View (No auth required)
-  app.get('/creator-program/overlay', (req, res) => {
-    res.render('creator_overlay');
-  });
-
-  // API for OBS Overlay polling
-  app.get('/api/creator-program/redeem/current', async (req, res) => {
-    try {
-      const codes = await db.getAllRedeemCodes();
-      // Find the first code that is both active and show_in_stream
-      const currentCode = codes.find(c => c.active === 1 && c.show_in_stream === 1);
-      
-      if (currentCode) {
-        res.json({ active: true, code: currentCode.code });
-      } else {
-        res.json({ active: false });
-      }
-    } catch (err) {
-      res.status(500).json({ active: false });
+      res.redirect('/management/codes?error=Fehler beim Löschen.');
     }
   });
 
@@ -1553,6 +1745,15 @@ export function startDashboard(client) {
         const guild = client.guilds.cache.get(GUILD_ID);
         if (guild) {
           await guild.members.ban(userId, { reason });
+          await db.addModActionLog({
+            action: 'Ban',
+            targetUserId: userId,
+            targetTag: userId,
+            moderatorId: req.session.user.id,
+            moderatorTag: req.session.user.username,
+            details: '',
+            reason
+          });
           return res.redirect('/dashboard/bans?success=User erfolgreich gebannt');
         }
       } catch (err) {
@@ -1570,6 +1771,15 @@ export function startDashboard(client) {
         const guild = client.guilds.cache.get(GUILD_ID);
         if (guild) {
           await guild.bans.remove(userId);
+          await db.addModActionLog({
+            action: 'Entbannen',
+            targetUserId: userId,
+            targetTag: userId,
+            moderatorId: req.session.user.id,
+            moderatorTag: req.session.user.username,
+            details: '',
+            reason: 'Über Dashboard entbannt'
+          });
           return res.redirect('/dashboard/bans?success=User erfolgreich entbannt');
         }
       } catch (err) {
@@ -1603,8 +1813,8 @@ export function startDashboard(client) {
     res.render('audit', { user: req.session.user, logs });
   });
 
-  // XP Management Routes (Mods/Team)
-  app.get('/dashboard/xp', checkAuth, async (req, res) => {
+  // XP Management Routes (Admin Only)
+  app.get('/dashboard/xp', checkAdmin, async (req, res) => {
     let rawUsersList = [];
     try {
       const allUsers = await db.getAllUsers();
@@ -1650,7 +1860,7 @@ export function startDashboard(client) {
     }
   });
 
-  app.post('/dashboard/xp/edit', checkAuth, async (req, res) => {
+  app.post('/dashboard/xp/edit', checkAdmin, async (req, res) => {
     const { userId, newXp, newFrogis } = req.body;
     if (!userId || newXp === undefined) return res.redirect('/dashboard/xp?error=Bitte alle Felder ausfüllen');
     
@@ -1666,7 +1876,7 @@ export function startDashboard(client) {
     }
   });
 
-  app.post('/dashboard/xp/delete', checkAuth, async (req, res) => {
+  app.post('/dashboard/xp/delete', checkAdmin, async (req, res) => {
     const { userId } = req.body;
     if (!userId) return res.redirect('/dashboard/xp?error=Keine User ID angegeben');
     try {
@@ -2116,7 +2326,7 @@ export function startDashboard(client) {
   });
 
   // --- GIVEAWAYS ---
-  app.get('/dashboard/giveaways', checkAuth, async (req, res) => {
+  app.get('/dashboard/giveaways', checkAdmin, async (req, res) => {
     try {
       const allGiveaways = await db.getAllGiveaways();
       
@@ -2144,7 +2354,7 @@ export function startDashboard(client) {
     }
   });
 
-  app.post('/dashboard/giveaways/create', checkAuth, async (req, res) => {
+  app.post('/dashboard/giveaways/create', checkAdmin, async (req, res) => {
     const { channelId, title, description, banner, hostedBy, hours, winnerCount, minXp } = req.body;
     
     if (!channelId || !title || !description || !hours) {
@@ -2203,7 +2413,7 @@ export function startDashboard(client) {
     }
   });
 
-  app.post('/dashboard/giveaways/:id/end', checkAuth, async (req, res) => {
+  app.post('/dashboard/giveaways/:id/end', checkAdmin, async (req, res) => {
     try {
       const id = req.params.id;
       const giveaway = await db.getGiveaway(id);
@@ -2221,7 +2431,7 @@ export function startDashboard(client) {
     }
   });
 
-  app.post('/dashboard/giveaways/:id/delete', checkAuth, async (req, res) => {
+  app.post('/dashboard/giveaways/:id/delete', checkAdmin, async (req, res) => {
     try {
       const id = req.params.id;
       const giveaway = await db.getGiveaway(id);

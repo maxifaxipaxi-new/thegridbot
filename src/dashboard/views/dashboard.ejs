@@ -6,16 +6,22 @@
 
     <div class="main-wrapper">
         <div class="top-bar">
-            <h1 class="page-title">Willkommen zurück, <%= user.isOwner ? 'Besitzer' : 'Team-Mitglied' %>!</h1>
-            <div class="status-badge" style="background: rgba(255,255,255,0.1); padding: 8px 16px; border-radius: 20px; font-weight: 600;">
-                <span class="status-dot <%= stats.botStatus === 'Online' ? 'online' : 'offline' %>" style="display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; background-color: <%= stats.botStatus === 'Online' ? 'var(--success)' : 'var(--danger)' %>"></span>
-                Bot Status: <%= stats.botStatus %>
+            <h1 class="page-title">Übersicht &amp; Live-Status</h1>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;" id="period-buttons">
+                    <button type="button" class="btn btn-outline period-btn active" data-period="24h">24 Stunden</button>
+                    <button type="button" class="btn btn-outline period-btn" data-period="7d">1 Woche</button>
+                    <button type="button" class="btn btn-outline period-btn" data-period="30d">1 Monat</button>
+                    <button type="button" class="btn btn-outline period-btn" data-period="90d">3 Monate</button>
+                </div>
+                <div class="status-badge" style="background: rgba(255,255,255,0.06); padding: 7px 14px; border-radius: 20px; font-weight: 600; font-size: 13px;">
+                    <span class="status-dot <%= stats.botStatus === 'Online' ? 'online' : 'offline' %>" style="display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; background-color: <%= stats.botStatus === 'Online' ? 'var(--success)' : 'var(--danger)' %>"></span>
+                    <%= stats.botStatus %> · <%= stats.ping %>ms
+                </div>
             </div>
         </div>
 
         <main class="main-content">
-            <p style="color: var(--accent-color); font-weight: 600; margin-bottom: 24px;">⚠️ Hinweis: Diese Seite ist ausschließlich für das Moderations-Team bestimmt.</p>
-
             <% if (locals.error) { %>
                 <div class="alert alert-error"><i class="fa-solid fa-triangle-exclamation"></i> <%= error %></div>
             <% } %>
@@ -23,60 +29,224 @@
                 <div class="alert alert-success"><i class="fa-solid fa-circle-check"></i> <%= success %></div>
             <% } %>
 
-            <div class="stats-grid">
+            <% const activeStat = history.periodStats[history.selectedPeriod] || history.periodStats['24h']; %>
+
+            <div class="stats-grid" style="margin-bottom: 20px;">
                 <div class="stat-card">
                     <div class="stat-title">.grid Mitglieder</div>
                     <div class="stat-value"><%= stats.targetGuildMembers %></div>
+                    <div style="font-size: 12px; color: var(--text-muted);"><%= stats.guilds %> Server · <%= stats.users %> gecacht</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-title">Globale Server</div>
-                    <div class="stat-value"><%= stats.guilds %></div>
+                    <div class="stat-title">Jetzt Online / Peak</div>
+                    <div class="stat-value" id="kpi-online"><%= live.activeOnline %></div>
+                    <div style="font-size: 12px; color: var(--text-muted);" id="kpi-online-sub">
+                        Unique (<span class="period-label"><%= activeStat.label %></span>): <%= activeStat.uniqueOnline %> · Peak <%= activeStat.peakOnline %>
+                    </div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-title">Globale User</div>
-                    <div class="stat-value"><%= stats.users %></div>
+                    <div class="stat-title">In Voice / Zeitraum</div>
+                    <div class="stat-value" id="kpi-voice"><%= live.voiceCount %></div>
+                    <div style="font-size: 12px; color: var(--text-muted);" id="kpi-voice-sub">
+                        Unique (<span class="period-label"><%= activeStat.label %></span>): <%= activeStat.uniqueVoice %> · Peak <%= activeStat.peakVoice %>
+                    </div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-title">Latenz</div>
-                    <div class="stat-value"><%= stats.ping %>ms</div>
+                    <div class="stat-title">Spielen / Voice-Zeit</div>
+                    <div class="stat-value" id="kpi-playing"><%= live.playingCount %></div>
+                    <div style="font-size: 12px; color: var(--text-muted);" id="kpi-playing-sub">
+                        Voice: <span id="kpi-voice-time"><%= formatVoiceDuration(activeStat.totalVoiceMinutes) %></span> · Ø Online: <span id="kpi-avg-online"><%= activeStat.avgOnline %></span>
+                    </div>
                 </div>
             </div>
 
-            <% if (user.isOwner) { %>
-                <div class="panel" style="border-left: 4px solid var(--danger);">
-                    <h2><i class="fa-solid fa-power-off" style="color: var(--danger);"></i> Bot Power Management</h2>
-                    <p>Verwalte den Status des Bots. Wenn du den Bot stoppst, ist er offline und reagiert nicht mehr auf Befehle.</p>
-                    <div style="display: flex; gap: 16px;">
-                        <form action="/api/bot/start" method="POST">
-                            <button type="submit" class="btn btn-success" <%= stats.botStatus === 'Online' ? 'disabled style="opacity: 0.5;"' : '' %>><i class="fa-solid fa-play"></i> Bot Starten</button>
-                        </form>
-                        <form action="/api/bot/stop" method="POST">
-                            <button type="submit" class="btn btn-danger" <%= stats.botStatus === 'Offline' ? 'disabled style="opacity: 0.5;"' : '' %>><i class="fa-solid fa-stop"></i> Bot Stoppen</button>
-                        </form>
+            <div class="panel">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
+                    <h2 style="margin: 0;"><i class="fa-solid fa-chart-line" style="color: var(--accent-color);"></i> Aktivitätsverlauf (<span id="chart-period-title"><%= activeStat.label %></span>)</h2>
+                    <div style="display: flex; gap: 14px; font-size: 12px; color: var(--text-muted);">
+                        <span style="display: inline-flex; align-items: center; gap: 6px;"><span style="width: 10px; height: 10px; border-radius: 50%; background: #f97316; display: inline-block;"></span> Online</span>
+                        <span style="display: inline-flex; align-items: center; gap: 6px;"><span style="width: 10px; height: 10px; border-radius: 50%; background: #38bdf8; display: inline-block;"></span> Voice</span>
+                        <span style="display: inline-flex; align-items: center; gap: 6px;"><span style="width: 10px; height: 10px; border-radius: 50%; background: #22c55e; display: inline-block;"></span> Spielen</span>
                     </div>
                 </div>
-            <% } %>
 
-            <div class="panel">
-                <h2><i class="fa-solid fa-user-ninja" style="color: var(--accent-color);"></i> Versteckte Bot Befehle</h2>
-                <p>Diese Befehle sind für Teammitglieder verfügbar, werden aber nicht im öffentlichen `/help` gelistet:</p>
-                <div style="display: flex; flex-direction: column; gap: 16px; margin-top: 16px;">
-                    <div>
-                        <span style="font-weight: 600; color: var(--accent-color); font-family: monospace; font-size: 16px;">?message &lt;Text&gt;</span>
-                        <div style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">Lässt den Bot eine normale Nachricht senden (nur wenn Rechte zum Verwalten von Nachrichten vorhanden sind).</div>
-                    </div>
-                    <div>
-                        <span style="font-weight: 600; color: var(--accent-color); font-family: monospace; font-size: 16px;">?embed &lt;Text&gt;</span>
-                        <div style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">Lässt den Bot ein schickes, oranges Embed mit deinem Text senden.</div>
-                    </div>
-                    <div>
-                        <span style="font-weight: 600; color: var(--accent-color); font-family: monospace; font-size: 16px;">/dashboard</span>
-                        <div style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">Zeigt dir als Teammitglied den Link zu diesem Dashboard direkt in Discord an.</div>
+                <div style="position: relative; width: 100%; height: 320px;">
+                    <canvas id="status-chart" style="width: 100%; height: 100%; display: block;"></canvas>
+                    <div id="chart-tooltip" style="display: none; position: absolute; pointer-events: none; background: #0b0f17; border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 8px 12px; font-size: 12px; color: #f8fafc; z-index: 10; white-space: nowrap;"></div>
+                    <div id="chart-empty" style="display: none; position: absolute; inset: 0; align-items: center; justify-content: center; color: var(--text-muted); font-size: 14px;">
+                        Noch keine Verlaufsdaten für diesen Zeitraum – der Bot protokolliert automatisch alle 5 Minuten.
                     </div>
                 </div>
             </div>
         </main>
         <%- include('partials/footer') %>
     </div>
+
+    <style>
+        .period-btn.active {
+            background: var(--accent-color) !important;
+            border-color: var(--accent-color) !important;
+            color: #ffffff !important;
+        }
+    </style>
+
+    <script>
+        let currentPeriod = '<%= history.selectedPeriod %>';
+        let currentData = <%- JSON.stringify({ live, history }) %>;
+
+        function fmtVoice(mins) {
+            const m = Math.max(0, Math.floor(mins || 0));
+            const h = Math.floor(m / 60);
+            const r = m % 60;
+            return h === 0 ? `${r} Min.` : `${h} Std. ${r} Min.`;
+        }
+
+        function updateKpis(data) {
+            const { live, history } = data;
+            const p = history.periodStats[currentPeriod] || history.periodStats['24h'];
+
+            document.getElementById('kpi-online').textContent = live.activeOnline;
+            document.getElementById('kpi-online-sub').textContent = `Unique (${p.label}): ${p.uniqueOnline} · Peak ${p.peakOnline}`;
+
+            document.getElementById('kpi-voice').textContent = live.voiceCount;
+            document.getElementById('kpi-voice-sub').textContent = `Unique (${p.label}): ${p.uniqueVoice} · Peak ${p.peakVoice}`;
+
+            document.getElementById('kpi-playing').textContent = live.playingCount;
+            document.getElementById('kpi-voice-time').textContent = fmtVoice(p.totalVoiceMinutes);
+            document.getElementById('kpi-avg-online').textContent = p.avgOnline;
+            document.getElementById('chart-period-title').textContent = p.label;
+        }
+
+        function drawChart(series) {
+            const canvas = document.getElementById('status-chart');
+            const emptyEl = document.getElementById('chart-empty');
+            const ctx = canvas.getContext('2d');
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const W = Math.max(300, Math.floor(rect.width));
+            const H = Math.max(240, Math.floor(rect.height));
+
+            canvas.width = W * dpr;
+            canvas.height = H * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, W, H);
+
+            if (!series || series.length === 0) {
+                emptyEl.style.display = 'flex';
+                return;
+            }
+            emptyEl.style.display = 'none';
+
+            const padL = 42, padR = 16, padT = 18, padB = 34;
+            const plotW = W - padL - padR;
+            const plotH = H - padT - padB;
+            const maxVal = Math.max(4, ...series.map(s => Math.max(s.online || 0, s.voice || 0, s.playing || 0)));
+            const yMax = Math.ceil(maxVal * 1.15);
+
+            ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '11px Inter, sans-serif';
+            ctx.textAlign = 'right';
+
+            const steps = 4;
+            for (let i = 0; i <= steps; i++) {
+                const y = padT + (plotH / steps) * i;
+                const val = Math.round(yMax - (yMax / steps) * i);
+                ctx.beginPath();
+                ctx.moveTo(padL, y);
+                ctx.lineTo(W - padR, y);
+                ctx.stroke();
+                ctx.fillText(String(val), padL - 8, y + 4);
+            }
+
+            const getX = (idx) => series.length === 1 ? padL + plotW / 2 : padL + (idx / (series.length - 1)) * plotW;
+            const getY = (val) => padT + plotH - ((val || 0) / yMax) * plotH;
+
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#94a3b8';
+            const stepX = Math.max(1, Math.ceil(series.length / 8));
+            for (let i = 0; i < series.length; i += stepX) {
+                ctx.fillText(series[i].label, getX(i), H - 10);
+            }
+
+            function drawSeries(key, color, fillAlpha) {
+                ctx.beginPath();
+                series.forEach((pt, i) => {
+                    const x = getX(i);
+                    const y = getY(pt[key]);
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                });
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2.2;
+                ctx.stroke();
+
+                if (fillAlpha > 0 && series.length > 1) {
+                    ctx.lineTo(getX(series.length - 1), padT + plotH);
+                    ctx.lineTo(getX(0), padT + plotH);
+                    ctx.closePath();
+                    ctx.fillStyle = fillAlpha;
+                    ctx.fill();
+                }
+
+                series.forEach((pt, i) => {
+                    ctx.beginPath();
+                    ctx.arc(getX(i), getY(pt[key]), series.length > 30 ? 2 : 3.5, 0, Math.PI * 2);
+                    ctx.fillStyle = color;
+                    ctx.fill();
+                });
+            }
+
+            drawSeries('online', '#f97316', 'rgba(249, 115, 22, 0.12)');
+            drawSeries('voice', '#38bdf8', 'rgba(56, 189, 248, 0.08)');
+            drawSeries('playing', '#22c55e', 0);
+
+            canvas._plotMeta = { series, padL, padR, plotW };
+        }
+
+        async function loadPeriod(period) {
+            currentPeriod = period;
+            document.querySelectorAll('.period-btn').forEach(b => {
+                b.classList.toggle('active', b.dataset.period === period);
+            });
+            try {
+                const res = await fetch('/api/management/status?period=' + encodeURIComponent(period));
+                if (!res.ok) return;
+                currentData = await res.json();
+                updateKpis(currentData);
+                drawChart(currentData.history.series);
+            } catch (e) {}
+        }
+
+        document.querySelectorAll('.period-btn').forEach(btn => {
+            btn.addEventListener('click', () => loadPeriod(btn.dataset.period));
+        });
+
+        const canvas = document.getElementById('status-chart');
+        const tooltip = document.getElementById('chart-tooltip');
+        canvas.addEventListener('mousemove', (e) => {
+            const meta = canvas._plotMeta;
+            if (!meta || !meta.series || meta.series.length === 0) return;
+            const rect = canvas.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            if (mx < meta.padL || mx > rect.width - meta.padR) {
+                tooltip.style.display = 'none';
+                return;
+            }
+            const ratio = meta.series.length === 1 ? 0 : (mx - meta.padL) / meta.plotW;
+            const idx = Math.max(0, Math.min(meta.series.length - 1, Math.round(ratio * (meta.series.length - 1))));
+            const pt = meta.series[idx];
+            tooltip.innerHTML = `<strong>${pt.label}</strong><br>Online: ${pt.online} · Voice: ${pt.voice} · Spielen: ${pt.playing}`;
+            tooltip.style.display = 'block';
+            tooltip.style.left = Math.min(rect.width - 190, Math.max(10, mx + 12)) + 'px';
+            tooltip.style.top = '14px';
+        });
+        canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+
+        window.addEventListener('resize', () => drawChart(currentData.history.series));
+        updateKpis(currentData);
+        drawChart(currentData.history.series);
+        setInterval(() => loadPeriod(currentPeriod), 15000);
+    </script>
 </body>
 </html>

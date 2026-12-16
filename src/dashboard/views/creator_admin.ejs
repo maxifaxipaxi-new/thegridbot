@@ -1,100 +1,121 @@
 <!DOCTYPE html>
 <html lang="de">
-<%- include('partials/head', { title: 'Creator Program - the grid' }) %>
+<%- include('partials/head', { title: 'Redeem Codes - Admin Dashboard' }) %>
 <body>
-    <%- include('partials/sidebar', { currentPath: '/dashboard/creator-program' }) %>
+    <%- include('partials/sidebar', { currentPath: '/management/codes' }) %>
 
     <div class="main-wrapper">
         <div class="top-bar">
-            <h1 class="page-title">Creator Program (XP Codes)</h1>
+            <h1 class="page-title"><i class="fa-solid fa-ticket-simple" style="color: var(--accent-color); margin-right: 10px;"></i>Redeem Codes</h1>
         </div>
 
         <main class="main-content">
-            <p style="color: var(--text-muted); margin-bottom: 24px;">Erstelle neue Redeem Codes, die Creator in ihrem Stream einblenden können. Nutzer können den aktiven Code per `/redeem` einlösen, um XP zu erhalten.</p>
-
             <% if (locals.error) { %>
-                <div class="alert alert-error" style="margin-bottom: 20px;"><i class="fa-solid fa-triangle-exclamation"></i> <%= error %></div>
+                <div class="alert alert-error"><i class="fa-solid fa-triangle-exclamation"></i> <%= error %></div>
+            <% } %>
+            <% if (locals.success) { %>
+                <div class="alert alert-success"><i class="fa-solid fa-circle-check"></i> <%= success %></div>
             <% } %>
 
-            <div class="dashboard-card" style="margin-bottom: 32px;">
-                <h3>Neuen Code generieren</h3>
-                <form action="/api/creator-program/codes" method="POST" style="margin-top: 16px; display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap;">
-                    <div class="form-group" style="flex: 1; min-width: 200px;">
-                        <label class="form-label" for="code">Code (Optional, leer für Random 8 Zeichen)</label>
-                        <input type="text" id="code" name="code" class="form-control" placeholder="z.B. GRID-LIVE-123">
+            <div class="panel">
+                <h2><i class="fa-solid fa-plus" style="color: var(--accent-color);"></i> Neuen Redeem Code erstellen</h2>
+                <form action="/api/codes/create" method="POST" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 14px; align-items: end;">
+                    <div>
+                        <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 5px;">Code (leer = Zufall)</label>
+                        <input type="text" name="code" class="form-control" placeholder="z. B. FROGI2027" style="text-transform: uppercase;">
                     </div>
-                    <div class="form-group" style="flex: 1; min-width: 150px;">
-                        <label class="form-label" for="xp">XP Menge</label>
-                        <input type="number" id="xp" name="xp" class="form-control" placeholder="z.B. 100" value="100" required>
+                    <div>
+                        <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 5px;">Gegenwert-Typ</label>
+                        <select name="rewardType" id="reward-type-select" class="form-control" onchange="toggleRewardInputs()">
+                            <option value="frogis">Frogis</option>
+                            <option value="item">Shop-Item</option>
+                        </select>
                     </div>
-                    <button type="submit" class="btn btn-primary">Erstellen</button>
+                    <div id="frogis-input-wrap">
+                        <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 5px;">Anzahl Frogis</label>
+                        <input type="number" name="frogisAmount" class="form-control" min="1" value="250">
+                    </div>
+                    <div id="item-input-wrap" style="display: none;">
+                        <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 5px;">Shop-Item</label>
+                        <select name="itemId" class="form-control">
+                            <% (storeItems || []).forEach(it => { %>
+                                <option value="<%= it.id %>"><%= it.label %></option>
+                            <% }) %>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 5px;">Max. Einlösungen (0 = Unbegrenzt)</label>
+                        <input type="number" name="maxUses" class="form-control" min="0" value="1">
+                    </div>
+                    <div>
+                        <button type="submit" class="btn btn-primary" style="width: 100%;"><i class="fa-solid fa-plus"></i> Erstellen</button>
+                    </div>
                 </form>
             </div>
 
-            <div class="dashboard-card">
-                <h3>Alle Codes</h3>
-                <div class="table-container" style="margin-top: 16px;">
+            <div class="panel">
+                <h2><i class="fa-solid fa-list" style="color: var(--accent-color);"></i> Aktive &amp; Gespeicherte Codes (<%= codes.length %>)</h2>
+                <div class="table-responsive" style="margin-top: 14px;">
                     <table class="table">
                         <thead>
                             <tr>
                                 <th>Code</th>
-                                <th>XP</th>
-                                <th>Einlösbar? (Aktiv)</th>
-                                <th>Im Stream Overlay?</th>
-                                <th>Erstellt am</th>
-                                <th>Aktionen</th>
+                                <th>Gegenwert</th>
+                                <th>Einlösungen</th>
+                                <th>Status</th>
+                                <th style="text-align: right;">Aktionen</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <% if (codes && codes.length > 0) { %>
-                                <% codes.forEach(code => { %>
+                            <% if (codes.length === 0) { %>
+                                <tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 28px;">Noch keine Codes erstellt.</td></tr>
+                            <% } else { %>
+                                <% codes.forEach(c => { %>
+                                    <%
+                                        const isItem = c.reward_type === 'item';
+                                        const matchedItem = isItem ? (storeItems || []).find(i => i.id === c.item_id) : null;
+                                        const rewardLabel = isItem
+                                            ? (matchedItem ? matchedItem.label : (c.item_id || 'Item'))
+                                            : `${(c.frogis_amount || c.xp || 0).toLocaleString('de-DE')} Frogis`;
+                                        const maxUses = c.max_uses || 0;
+                                        const usesCount = c.uses_count || 0;
+                                    %>
                                     <tr>
-                                        <td><strong><%= code.code %></strong></td>
-                                        <td><%= code.xp %> XP</td>
+                                        <td><code style="font-size: 14px; font-weight: 700; color: var(--accent-color);"><%= c.code %></code></td>
+                                        <td><%= rewardLabel %></td>
+                                        <td><%= usesCount %> / <%= maxUses === 0 ? '∞' : maxUses %></td>
                                         <td>
-                                            <% if (code.active) { %>
-                                                <span class="badge badge-success">Ja</span>
-                                            <% } else { %>
-                                                <span class="badge badge-secondary">Nein</span>
-                                            <% } %>
+                                            <span class="badge <%= c.active === 1 ? 'badge-success' : 'badge-warning' %>">
+                                                <%= c.active === 1 ? 'Aktiv' : 'Deaktiviert' %>
+                                            </span>
                                         </td>
-                                        <td>
-                                            <% if (code.show_in_stream) { %>
-                                                <span class="badge badge-success">Sichtbar</span>
-                                            <% } else { %>
-                                                <span class="badge badge-secondary">Versteckt</span>
-                                            <% } %>
-                                        </td>
-                                        <td><%= new Date(code.createdAt).toLocaleString('de-DE') %></td>
-                                        <td>
-                                            <div style="display: flex; gap: 8px;">
-                                                <form action="/api/creator-program/codes/<%= code.code %>/update" method="POST" style="display: flex; gap: 8px; align-items: center; background: rgba(255,255,255,0.03); padding: 4px 8px; border-radius: 4px;">
-                                                    <label style="display: flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer;">
-                                                        <input type="checkbox" name="active" <%= code.active ? 'checked' : '' %>> Aktiv (Einlösbar)
-                                                    </label>
-                                                    <label style="display: flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer;">
-                                                        <input type="checkbox" name="show_in_stream" <%= code.show_in_stream ? 'checked' : '' %>> Overlay sichtbar
-                                                    </label>
-                                                    <button type="submit" class="btn btn-primary" style="padding: 4px 8px; font-size: 12px; min-height: auto;">Speichern</button>
-                                                </form>
-                                                
-                                                <form action="/api/creator-program/codes/<%= code.code %>/delete" method="POST" onsubmit="return confirm('Wirklich löschen?');">
-                                                    <button type="submit" class="btn btn-danger" style="padding: 4px 8px; font-size: 12px; min-height: auto;"><i class="fa-solid fa-trash"></i></button>
-                                                </form>
-                                            </div>
+                                        <td style="text-align: right; display: flex; gap: 6px; justify-content: flex-end;">
+                                            <form action="/api/codes/<%= encodeURIComponent(c.code) %>/toggle" method="POST" style="display:inline;">
+                                                <button type="submit" class="btn btn-outline" title="<%= c.active === 1 ? 'Deaktivieren' : 'Aktivieren' %>">
+                                                    <i class="fa-solid <%= c.active === 1 ? 'fa-pause' : 'fa-play' %>"></i>
+                                                </button>
+                                            </form>
+                                            <form action="/api/codes/<%= encodeURIComponent(c.code) %>/delete" method="POST" style="display:inline;" onsubmit="return confirm('Code <%= c.code %> wirklich löschen?');">
+                                                <button type="submit" class="btn btn-danger" title="Löschen"><i class="fa-solid fa-trash"></i></button>
+                                            </form>
                                         </td>
                                     </tr>
                                 <% }) %>
-                            <% } else { %>
-                                <tr>
-                                    <td colspan="6" style="text-align: center; color: var(--text-muted);">Keine Codes gefunden.</td>
-                                </tr>
                             <% } %>
                         </tbody>
                     </table>
                 </div>
             </div>
         </main>
+        <%- include('partials/footer') %>
     </div>
+
+    <script>
+        function toggleRewardInputs() {
+            const type = document.getElementById('reward-type-select').value;
+            document.getElementById('frogis-input-wrap').style.display = type === 'frogis' ? 'block' : 'none';
+            document.getElementById('item-input-wrap').style.display = type === 'item' ? 'block' : 'none';
+        }
+    </script>
 </body>
 </html>

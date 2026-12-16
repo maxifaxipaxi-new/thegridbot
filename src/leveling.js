@@ -80,6 +80,9 @@ export function setupLeveling(client) {
             }
 
             await trackVoiceMinute(memberId, xpAddedThisMinute);
+            if (members.size >= 2) {
+              await db.incrementWeeklyQuestProgress(memberId, 'quest_voice', 1, 30);
+            }
           }
         });
       });
@@ -123,6 +126,7 @@ export async function handleMessageXP(message) {
     await trackChatXP(userId, xpToAdd);
   }
   await trackChatMessage(userId, messageHasBonus);
+  await db.incrementWeeklyQuestProgress(userId, 'quest_messages', 1, 20);
 }
 
 export async function checkLevelUp(client, guild, member, user) {
