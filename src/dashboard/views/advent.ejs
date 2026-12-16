@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Adventskalender <%= config.year %> - the grid.</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-color: #0b0f17;
+            --surface-color: #131a26;
+            --surface-subtle: rgba(255, 255, 255, 0.03);
+            --accent-color: <%= locals.userAccent || '#f97316' %>;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .navbar {
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(11, 15, 23, 0.92);
+            backdrop-filter: blur(10px);
+            position: sticky;
+            top: 0;
+            z-index: 40;
+        }
+        .nav-inner {
+            max-width: 1040px;
+            margin: 0 auto;
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+            color: var(--text-main);
+            font-weight: 800;
+            font-size: 18px;
+        }
+        .brand img { width: 28px; height: 28px; border-radius: 7px; }
+        .brand span span { color: var(--accent-color); }
+        .nav-links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .nav-link {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 500;
+            padding: 7px 12px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .nav-link:hover { color: var(--text-main); background: var(--surface-subtle); }
+        .nav-actions { display: flex; align-items: center; gap: 8px; }
+        .btn-admin {
+            padding: 7px 13px;
+            border-radius: 8px;
+            background: var(--accent-color);
+            color: #fff;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-logout {
+            padding: 7px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 13px;
+        }
+
+        .container {
+            max-width: 1040px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 28px 20px 56px;
+            flex: 1;
+        }
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 22px;
+            padding-bottom: 18px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .page-title {
+            font-size: 22px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .page-title i { color: var(--accent-color); }
+        .balance-pill {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 9px 15px;
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            font-size: 14px;
+            font-weight: 700;
+        }
+        .balance-pill i { color: #22c55e; }
+
+        .preview-banner {
+            background: rgba(249, 115, 22, 0.1);
+            border: 1px solid rgba(249, 115, 22, 0.35);
+            color: #fdba74;
+            padding: 11px 15px;
+            border-radius: 10px;
+            font-size: 13px;
+            margin-bottom: 18px;
+        }
+
+        .doors-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 12px;
+        }
+        @media (max-width: 860px) { .doors-grid { grid-template-columns: repeat(4, 1fr); } }
+        @media (max-width: 540px) { .doors-grid { grid-template-columns: repeat(2, 1fr); } }
+
+        .door-card {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            min-height: 130px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            gap: 8px;
+            position: relative;
+            transition: transform 0.18s ease, border-color 0.18s ease;
+        }
+        .door-card.door-ready {
+            border-color: var(--accent-color);
+            cursor: pointer;
+            box-shadow: 0 0 18px rgba(249, 115, 22, 0.18);
+        }
+        .door-card.door-ready:hover { transform: translateY(-3px); }
+        .door-card.door-opened {
+            background: rgba(34, 197, 94, 0.08);
+            border-color: rgba(34, 197, 94, 0.35);
+            animation: doorReveal 0.28s ease;
+        }
+        .door-card.door-locked { opacity: 0.52; }
+        @keyframes doorReveal {
+            from { transform: scale(0.95); opacity: 0.6; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        .door-num {
+            font-size: 24px;
+            font-weight: 800;
+            color: var(--text-main);
+        }
+        .door-status {
+            font-size: 11.5px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .door-reward {
+            font-size: 12px;
+            font-weight: 700;
+            color: #86efac;
+            line-height: 1.35;
+        }
+
+        footer {
+            padding: 18px 20px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 12px;
+            border-top: 1px solid var(--border-color);
+        }
+        footer a { color: var(--text-muted); text-decoration: none; margin: 0 10px; }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-inner">
+            <a href="/dashboard" class="brand">
+                <img src="/public/logo.png" alt="the grid.">
+                <span>the <span>grid.</span></span>
+            </a>
+            <div class="nav-links">
+                <a href="/dashboard" class="nav-link"><i class="fa-solid fa-house"></i> Übersicht</a>
+                <% if (wrappedEnabled) { %>
+                    <a href="/recap" class="nav-link"><i class="fa-solid fa-wand-magic-sparkles"></i> Recap</a>
+                <% } %>
+                <a href="/leaderboard" class="nav-link"><i class="fa-solid fa-trophy"></i> Leaderboard</a>
+                <a href="/server" class="nav-link"><i class="fa-solid fa-server"></i> Gameserver</a>
+            </div>
+            <div class="nav-actions">
+                <% if (canAccessAdmin) { %>
+                    <a href="/management/saisons" class="btn-admin"><i class="fa-solid fa-sliders"></i> Saisons</a>
+                <% } %>
+                <a href="/logout" class="btn-logout" title="Abmelden"><i class="fa-solid fa-right-from-bracket"></i></a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container">
+        <div class="top-bar">
+            <div class="page-title"><i class="fa-solid fa-snowflake"></i> Adventskalender <%= config.year %></div>
+            <div class="balance-pill">
+                <i class="fa-solid fa-frog"></i>
+                <span id="advent-frogis"><%= (frogis || 0).toLocaleString('de-DE') %></span> Frogis
+            </div>
+        </div>
+
+        <% if (canAccessAdmin && (!config.adventEnabled || config.adventTestDay > 0)) { %>
+            <div class="preview-banner">
+                Admin-Modus: <%= config.adventTestDay > 0 ? `Simulierter Tag ${config.adventTestDay}` : 'Live-Tag' %> · <%= config.adventEnabled ? 'Für User sichtbar' : 'Noch für User verborgen' %>.
+            </div>
+        <% } %>
+
+        <p style="font-size: 13.5px; color: var(--text-muted); margin-bottom: 18px;">
+            Jeden Tag im Dezember lässt sich genau das heutige Türchen öffnen – dahinter warten Frogis und Shop-Boosts.
+        </p>
+
+        <div class="doors-grid">
+            <% doors.forEach(d => { %>
+                <div
+                    class="door-card <%= d.opened ? 'door-opened' : (d.canOpen ? 'door-ready' : 'door-locked') %>"
+                    id="door-<%= d.day %>"
+                    <% if (d.canOpen) { %>onclick="openDoor(<%= d.day %>)"<% } %>
+                >
+                    <% if (d.opened) { %>
+                        <div class="door-num" style="font-size: 18px; color: #86efac;"><i class="fa-solid <%= d.icon %>"></i> #<%= d.day %></div>
+                        <div class="door-reward"><%= d.rewardLabel %></div>
+                    <% } else if (d.canOpen) { %>
+                        <div class="door-num" style="color: var(--accent-color);"><%= d.day %></div>
+                        <div class="door-status" style="color: var(--accent-color);"><i class="fa-solid fa-gift"></i> Öffnen</div>
+                    <% } else { %>
+                        <div class="door-num"><%= d.day %></div>
+                        <div class="door-status"><i class="fa-solid fa-lock"></i></div>
+                    <% } %>
+                </div>
+            <% }) %>
+        </div>
+    </main>
+
+    <footer>
+        <a href="/impressum">Impressum</a>
+        <a href="/datenschutz">Datenschutz</a>
+        <a href="/tos">Nutzungsbedingungen</a>
+    </footer>
+
+    <script>
+        async function openDoor(day) {
+            const card = document.getElementById('door-' + day);
+            if (!card || !card.classList.contains('door-ready')) return;
+            try {
+                const res = await fetch('/api/seasons/advent/open', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ day })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    alert(data.error || 'Türchen konnte nicht geöffnet werden.');
+                    return;
+                }
+                card.classList.remove('door-ready');
+                card.classList.add('door-opened');
+                card.onclick = null;
+                card.innerHTML = `
+                    <div class="door-num" style="font-size: 18px; color: #86efac;"><i class="fa-solid ${data.reward.icon}"></i> #${day}</div>
+                    <div class="door-reward">${data.reward.label}</div>
+                `;
+                const bal = document.getElementById('advent-frogis');
+                if (bal && typeof data.frogis === 'number') {
+                    bal.textContent = data.frogis.toLocaleString('de-DE');
+                }
+            } catch (e) {
+                alert('Verbindungsfehler.');
+            }
+        }
+    </script>
+</body>
+</html>

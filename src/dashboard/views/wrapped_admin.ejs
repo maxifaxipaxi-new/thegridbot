@@ -1,56 +1,185 @@
 <!DOCTYPE html>
 <html lang="de">
-<%- include('partials/head', { title: 'Recap Verwaltung - the grid' }) %>
+<head>
+    <%- include('partials/head', { title: 'Saisons Verwaltung - Admin Dashboard' }) %>
+</head>
 <body>
-    <%- include('partials/sidebar', { currentPath: '/management/recap' }) %>
+    <%- include('partials/sidebar') %>
 
     <div class="main-wrapper">
-        <div class="top-bar">
-            <h1 class="page-title"><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--accent-color); margin-right: 10px;"></i>Recap Verwaltung</h1>
-        </div>
+        <main class="content">
+            <div class="page-header" style="display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
+                <div>
+                    <h1>Saisons Verwaltung</h1>
+                    <p>Recap, Adventskalender, Neujahr &amp; Ostern zentral steuern und testen.</p>
+                </div>
+                <form action="/management/saisons" method="GET" style="display: flex; align-items: center; gap: 8px;">
+                    <label style="font-size: 13px; color: var(--text-muted);">Jahr:</label>
+                    <select name="year" onchange="this.form.submit()" class="form-control" style="width: auto; padding: 7px 12px;">
+                        <% [2026, 2027, 2028, 2029].forEach(y => { %>
+                            <option value="<%= y %>" <%= selectedYear === y ? 'selected' : '' %>><%= y %></option>
+                        <% }) %>
+                    </select>
+                </form>
+            </div>
 
-        <main class="main-content">
-            <% if (locals.error) { %>
-                <div class="alert alert-error"><i class="fa-solid fa-triangle-exclamation"></i> <%= error %></div>
+            <% if (error) { %>
+                <div class="alert alert-error"><i class="fa-solid fa-circle-exclamation"></i> <%= error %></div>
             <% } %>
-            <% if (locals.success) { %>
+            <% if (success) { %>
                 <div class="alert alert-success"><i class="fa-solid fa-circle-check"></i> <%= success %></div>
             <% } %>
 
-            <div class="panel">
-                <h2><i class="fa-solid fa-eye" style="color: var(--accent-color);"></i> Sichtbarkeit für User</h2>
-                <p>
-                    Aktueller Status:
-                    <% if (wrappedEnabled) { %>
-                        <strong style="color: var(--success);">Freigeschaltet (für alle User sichtbar)</strong>
-                    <% } else { %>
-                        <strong style="color: var(--text-muted);">Verborgen (Standard – nur Team-Vorschau möglich)</strong>
-                    <% } %>
-                </p>
-                <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+            <!-- Aktives Saison-Jahr speichern -->
+            <div class="panel" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                <div>
+                    <h2 style="margin-bottom: 4px;"><i class="fa-solid fa-calendar" style="color: var(--accent-color);"></i> Aktives Saison-Jahr</h2>
+                    <span style="font-size: 13px; color: var(--text-muted);">Bestimmt, für welches Jahr User-Claims (Advent, Neujahr, Ostern) gespeichert werden.</span>
+                </div>
+                <form action="/management/saisons/config" method="POST" style="display: flex; gap: 8px; align-items: center;">
+                    <select name="year" class="form-control" style="width: auto;">
+                        <% [2026, 2027, 2028, 2029].forEach(y => { %>
+                            <option value="<%= y %>" <%= config.year === y ? 'selected' : '' %>><%= y %></option>
+                        <% }) %>
+                    </select>
+                    <button type="submit" class="btn btn-primary" title="Aktives Jahr setzen"><i class="fa-solid fa-floppy-disk"></i></button>
+                </form>
+            </div>
+
+            <!-- 1. Recap -->
+            <div class="panel" style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+                <div>
+                    <h2 style="margin-bottom: 4px;"><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--accent-color);"></i> the grid. Recap</h2>
+                    <span class="badge <%= wrappedEnabled ? 'badge-success' : 'badge-warning' %>">
+                        <%= wrappedEnabled ? 'Freigeschaltet' : 'Verborgen (Admin-Vorschau aktiv)' %>
+                    </span>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
                     <% if (user.isOwner || user.isAdmin) { %>
-                        <form action="/dashboard/wrapped/toggle" method="POST" style="margin: 0;">
-                            <% if (wrappedEnabled) { %>
-                                <button type="submit" class="btn btn-danger" title="Für User verbergen"><i class="fa-solid fa-eye-slash"></i></button>
-                            <% } else { %>
-                                <button type="submit" class="btn btn-success" title="Für alle freischalten"><i class="fa-solid fa-eye"></i></button>
-                            <% } %>
+                        <form action="/dashboard/wrapped/toggle" method="POST">
+                            <button type="submit" class="btn <%= wrappedEnabled ? 'btn-danger' : 'btn-success' %>" title="<%= wrappedEnabled ? 'Verbergen' : 'Freischalten' %>">
+                                <i class="fa-solid <%= wrappedEnabled ? 'fa-eye-slash' : 'fa-eye' %>"></i>
+                            </button>
                         </form>
                     <% } %>
-                    <a href="/recap" class="btn btn-outline" title="Vorschau öffnen"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+                    <a href="/recap" class="btn btn-outline" title="Recap Vorschau"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
                 </div>
             </div>
 
+            <!-- 2. Adventskalender -->
             <div class="panel">
-                <h2><i class="fa-solid fa-database" style="color: var(--accent-color);"></i> Datensammlung (Startjahr 2027)</h2>
-                <p style="margin-bottom: 12px;">
-                    Das erste öffentliche <strong>the grid. Recap</strong> startet für das Jahr <strong>2027</strong>. Alle Aktivitäten (Chat, Voice, Online-Zeit, Discord-Spielstatus, Codes, Giveaways &amp; Blackjack) werden bereits fortlaufend gesammelt.
-                </p>
-                <div style="font-size: 13px; color: var(--text-muted);">
-                    Verfügbare Recap-Jahre: <strong style="color: var(--text-main);"><%= years.join(', ') %></strong>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px;">
+                    <div>
+                        <h2 style="margin-bottom: 4px;"><i class="fa-solid fa-snowflake" style="color: var(--accent-color);"></i> Adventskalender (<%= selectedYear %>)</h2>
+                        <span class="badge <%= config.adventEnabled ? 'badge-success' : 'badge-warning' %>">
+                            <%= config.adventEnabled ? 'Freigeschaltet' : 'Deaktiviert' %>
+                        </span>
+                        <span style="font-size: 12.5px; color: var(--text-muted); margin-left: 8px;">
+                            <%= adventStats.totalClaims %> geöffnete Türchen in <%= selectedYear %>
+                        </span>
+                    </div>
+                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                        <% if (user.isOwner || user.isAdmin) { %>
+                            <form action="/management/saisons/config" method="POST">
+                                <input type="hidden" name="adventEnabled" value="<%= config.adventEnabled ? '0' : '1' %>">
+                                <button type="submit" class="btn <%= config.adventEnabled ? 'btn-danger' : 'btn-success' %>" title="<%= config.adventEnabled ? 'Deaktivieren' : 'Freischalten' %>">
+                                    <i class="fa-solid <%= config.adventEnabled ? 'fa-eye-slash' : 'fa-eye' %>"></i>
+                                </button>
+                            </form>
+                            <form action="/management/saisons/reset" method="POST" onsubmit="return confirm('Alle Adventskalender-Claims für <%= selectedYear %> löschen?');">
+                                <input type="hidden" name="seasonType" value="advent">
+                                <input type="hidden" name="year" value="<%= selectedYear %>">
+                                <button type="submit" class="btn btn-outline" title="Jahr <%= selectedYear %> zurücksetzen"><i class="fa-solid fa-trash"></i></button>
+                            </form>
+                        <% } %>
+                        <a href="/advent" class="btn btn-outline" title="Adventskalender testen"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+                    </div>
+                </div>
+
+                <% if (user.isOwner || user.isAdmin) { %>
+                    <form action="/management/saisons/config" method="POST" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; padding: 12px; background: rgba(255,255,255,0.02); border-radius: 10px; border: 1px solid rgba(255,255,255,0.06);">
+                        <span style="font-size: 12.5px; color: var(--text-muted);">Admin Test-Tag (nur für Admins):</span>
+                        <select name="adventTestDay" class="form-control" style="width: auto; padding: 6px 10px;">
+                            <option value="0" <%= config.adventTestDay === 0 ? 'selected' : '' %>>Live-Kalender (Dezember)</option>
+                            <% for (let d = 1; d <= 24; d++) { %>
+                                <option value="<%= d %>" <%= config.adventTestDay === d ? 'selected' : '' %>>Tag <%= d %> simulieren</option>
+                            <% } %>
+                        </select>
+                        <button type="submit" class="btn btn-primary" title="Test-Tag speichern"><i class="fa-solid fa-floppy-disk"></i></button>
+                    </form>
+                <% } %>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px;">
+                    <% adventDoors.forEach(d => { %>
+                        <div style="padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.07); font-size: 12px;">
+                            <div style="display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 4px;">
+                                <span>Türchen <%= d.day %></span>
+                                <span style="color: var(--text-muted);"><%= adventStats.byDay[d.day] || 0 %>x</span>
+                            </div>
+                            <div style="color: var(--accent-color);"><%= d.label %></div>
+                        </div>
+                    <% }) %>
                 </div>
             </div>
 
+            <!-- 3. Neujahr -->
+            <div class="panel" style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+                <div>
+                    <h2 style="margin-bottom: 4px;"><i class="fa-solid fa-rocket" style="color: var(--accent-color);"></i> Neujahr: Raketen-Launch (+500 Frogis)</h2>
+                    <span class="badge <%= config.newyearEnabled ? 'badge-success' : 'badge-warning' %>">
+                        <%= config.newyearEnabled ? 'Freigeschaltet' : 'Deaktiviert' %>
+                    </span>
+                    <span style="font-size: 12.5px; color: var(--text-muted); margin-left: 8px;">
+                        <%= newYearStats.count %> gestartete Raketen in <%= selectedYear %>
+                    </span>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <% if (user.isOwner || user.isAdmin) { %>
+                        <form action="/management/saisons/config" method="POST">
+                            <input type="hidden" name="newyearEnabled" value="<%= config.newyearEnabled ? '0' : '1' %>">
+                            <button type="submit" class="btn <%= config.newyearEnabled ? 'btn-danger' : 'btn-success' %>" title="<%= config.newyearEnabled ? 'Deaktivieren' : 'Freischalten' %>">
+                                <i class="fa-solid <%= config.newyearEnabled ? 'fa-eye-slash' : 'fa-eye' %>"></i>
+                            </button>
+                        </form>
+                        <form action="/management/saisons/reset" method="POST" onsubmit="return confirm('Neujahrs-Claims für <%= selectedYear %> löschen?');">
+                            <input type="hidden" name="seasonType" value="newyear">
+                            <input type="hidden" name="year" value="<%= selectedYear %>">
+                            <button type="submit" class="btn btn-outline" title="Jahr <%= selectedYear %> zurücksetzen"><i class="fa-solid fa-trash"></i></button>
+                        </form>
+                    <% } %>
+                    <a href="/dashboard" class="btn btn-outline" title="Im Dashboard testen"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+                </div>
+            </div>
+
+            <!-- 4. Ostern -->
+            <div class="panel" style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+                <div>
+                    <h2 style="margin-bottom: 4px;"><i class="fa-solid fa-egg" style="color: var(--accent-color);"></i> Ostern: 5 Versteckte Ostereier (je +100 Frogis)</h2>
+                    <span class="badge <%= config.easterEnabled ? 'badge-success' : 'badge-warning' %>">
+                        <%= config.easterEnabled ? 'Freigeschaltet' : 'Deaktiviert' %>
+                    </span>
+                    <span style="font-size: 12.5px; color: var(--text-muted); margin-left: 8px;">
+                        <%= easterStats.totalClaims %> Eier gefunden (<%= easterStats.uniqueUsers %> User) in <%= selectedYear %>
+                    </span>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <% if (user.isOwner || user.isAdmin) { %>
+                        <form action="/management/saisons/config" method="POST">
+                            <input type="hidden" name="easterEnabled" value="<%= config.easterEnabled ? '0' : '1' %>">
+                            <button type="submit" class="btn <%= config.easterEnabled ? 'btn-danger' : 'btn-success' %>" title="<%= config.easterEnabled ? 'Deaktivieren' : 'Freischalten' %>">
+                                <i class="fa-solid <%= config.easterEnabled ? 'fa-eye-slash' : 'fa-eye' %>"></i>
+                            </button>
+                        </form>
+                        <form action="/management/saisons/reset" method="POST" onsubmit="return confirm('Osterei-Claims für <%= selectedYear %> löschen?');">
+                            <input type="hidden" name="seasonType" value="easter">
+                            <input type="hidden" name="year" value="<%= selectedYear %>">
+                            <button type="submit" class="btn btn-outline" title="Jahr <%= selectedYear %> zurücksetzen"><i class="fa-solid fa-trash"></i></button>
+                        </form>
+                    <% } %>
+                </div>
+            </div>
+
+            <!-- Soundboard-Anträge -->
             <% if (locals.soundboardRequests && soundboardRequests.length > 0) { %>
                 <div class="panel">
                     <h2><i class="fa-solid fa-volume-high" style="color: var(--accent-color);"></i> Soundboard-Anträge (Frogi Store)</h2>

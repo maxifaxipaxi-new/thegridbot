@@ -15,6 +15,7 @@ import { checkServerStatus, getExpirationInfo } from '../server-ping.js';
 import { buildWrappedViewData, buildWrappedShareData, getLiveGuildSnapshot, formatVoiceDuration, trackWeeklyClaim } from '../wrapped.js';
 import { startBlackjackGame, playBlackjackAction, getActiveBlackjackGame } from '../play.js';
 import { getStoreRotation, getTitleById, purchaseStoreItem, STORE_TITLES, STORE_ACCENTS, STORE_CARD_THEMES, STORE_CORE_ITEMS } from '../store.js';
+import { ADVENT_DOORS, EASTER_EGG_IDS, getActiveAdventDay, openAdventDoor } from '../seasons.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -60,12 +61,19 @@ export function startDashboard(client) {
 
   app.use(async (req, res, next) => {
     res.locals.userAccent = '#f97316';
-    if (req.session?.user?.id) {
-      try {
+    res.locals.seasonConfig = { year: 2027, adventEnabled: false, adventTestDay: 0, newyearEnabled: false, easterEnabled: false, recapEnabled: false };
+    res.locals.claimedEggs = [];
+    try {
+      const cfg = await db.getSeasonConfig();
+      res.locals.seasonConfig = cfg;
+      if (req.session?.user?.id) {
         const cos = await db.getUserCosmetics(req.session.user.id);
         if (cos?.activeAccent) res.locals.userAccent = cos.activeAccent;
-      } catch {}
-    }
+        if (cfg.easterEnabled) {
+          res.locals.claimedEggs = await db.getUserEasterClaims(req.session.user.id, cfg.year);
+        }
+      }
+    } catch {}
     next();
   });
 
@@ -443,6 +451,9 @@ export function startDashboard(client) {
       const wrappedData = wrappedEnabled ? await buildWrappedViewData(client, GUILD_ID, userId) : null;
       const cosmetics = await db.getUserCosmetics(userId);
       const activeTitleObj = cosmetics.activeTitle ? getTitleById(cosmetics.activeTitle) : null;
+      const newYearClaimed = res.locals.seasonConfig?.newyearEnabled
+        ? await db.hasClaimedNewYear(userId, res.locals.seasonConfig.year)
+        : false;
 
       // Compute join duration
       let joinedFormatted = null;
@@ -483,6 +494,7 @@ export function startDashboard(client) {
         xpHistory,
         cosmetics,
         activeTitleObj,
+        newYearClaimed,
         wrappedEnabled,
         wrapped: wrappedData,
         canAccessAdmin,
@@ -825,6 +837,101 @@ export function startDashboard(client) {
   });
 
   // ==========================================
+  // SAISONS (Adventskalender, Neujahr, Ostern)
+  // ==========================================
+
+  app.get('/advent', checkUser, async (req, res) => {
+    try {
+      const userId = req.session.user.id;
+      const config = await db.getSeasonConfig();
+      const canAccessAdmin = Boolean(req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam);
+      if (!config.adventEnabled && !canAccessAdmin) {
+        return res.redirect('/dashboard');
+      }
+
+      const activeDay = getActiveAdventDay(config, canAccessAdmin);
+      const claims = await db.getUserAdventClaims(userId, config.year);
+      const claimedMap = new Map(claims.map(c => [c.day, c]));
+      const profile = await db.getUserProfile(userId);
+      const wrappedEnabled = await db.isWrappedEnabled();
+
+      const doors = ADVENT_DOORS.map(d => {
+        const claim = claimedMap.get(d.day);
+        return {
+          day: d.day,
+          opened: Boolean(claim),
+          canOpen: !claim && activeDay === d.day,
+          rewardLabel: claim ? claim.reward_label : null,
+          icon: d.icon
+        };
+      });
+
+      res.render('advent', {
+        user: req.session.user,
+        frogis: profile?.frogis || 0,
+        config,
+        activeDay,
+        doors,
+        wrappedEnabled,
+        canAccessAdmin
+      });
+    } catch (err) {
+      console.error('Fehler beim Laden des Adventskalenders:', err);
+      res.redirect('/dashboard');
+    }
+  });
+
+  app.post('/api/seasons/advent/open', checkUser, async (req, res) => {
+    try {
+      const canAccessAdmin = Boolean(req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam);
+      const result = await openAdventDoor(req.session.user.id, req.body?.day, canAccessAdmin);
+      if (!result.ok) {
+        return res.status(400).json(result);
+      }
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ ok: false, error: 'Interner Fehler beim Öffnen.' });
+    }
+  });
+
+  app.post('/api/seasons/newyear/launch', checkUser, async (req, res) => {
+    try {
+      const config = await db.getSeasonConfig();
+      const canAccessAdmin = Boolean(req.session.user.isOwner || req.session.user.isAdmin || req.session.user.isTeam);
+      if (!config.newyearEnabled && !canAccessAdmin) {
+        return res.status(403).json({ ok: false, error: 'Neujahr ist aktuell nicht aktiv.' });
+      }
+      const result = await db.claimNewYearRocket(req.session.user.id, config.year, 500);
+      if (!result.ok) {
+        return res.status(400).json(result);
+      }
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ ok: false, error: 'Fehler beim Raketen-Start.' });
+    }
+  });
+
+  app.post('/api/seasons/easter/claim', checkUser, async (req, res) => {
+    try {
+      const config = await db.getSeasonConfig();
+      if (!config.easterEnabled) {
+        return res.status(403).json({ ok: false, error: 'Ostern ist aktuell nicht aktiv.' });
+      }
+      const eggId = String(req.body?.eggId || '');
+      if (!EASTER_EGG_IDS.includes(eggId)) {
+        return res.status(400).json({ ok: false, error: 'Ungültiges Osterei.' });
+      }
+      const result = await db.claimEasterEgg(req.session.user.id, config.year, eggId, 100);
+      if (!result.ok) {
+        return res.status(400).json(result);
+      }
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ ok: false, error: 'Fehler beim Einsammeln.' });
+    }
+  });
+
+  // ==========================================
   // THE GRID RECAP (Personal + Community + Share)
   // ==========================================
 
@@ -1024,25 +1131,68 @@ export function startDashboard(client) {
     }
   });
 
-  app.get('/management/recap', checkAuth, async (req, res) => {
+  app.get('/management/saisons', checkAuth, async (req, res) => {
     try {
+      const config = await db.getSeasonConfig();
+      const selectedYear = parseInt(req.query.year, 10) || config.year;
       const wrappedEnabled = await db.isWrappedEnabled();
       const years = await db.getWrappedYears();
       const soundboardRequests = await db.getAllSoundboardRequests();
+      const adventStats = await db.getAdventStatsByYear(selectedYear);
+      const newYearStats = await db.getNewYearStatsByYear(selectedYear);
+      const easterStats = await db.getEasterStatsByYear(selectedYear);
+
       res.render('wrapped_admin', {
         user: req.session.user,
+        config,
+        selectedYear,
         wrappedEnabled,
         years,
         soundboardRequests,
+        adventDoors: ADVENT_DOORS,
+        adventStats,
+        newYearStats,
+        easterStats,
         error: req.query.error || null,
         success: req.query.success || null
       });
     } catch (err) {
-      console.error('Fehler beim Laden von Management Recap:', err);
-      res.redirect('/management?error=Fehler beim Laden der Recap-Verwaltung');
+      console.error('Fehler beim Laden von Saisons:', err);
+      res.redirect('/management?error=Fehler beim Laden der Saison-Verwaltung');
     }
   });
-  app.get('/management/wrapped', checkAuth, (req, res) => res.redirect('/management/recap'));
+
+  app.get('/management/recap', checkAuth, (req, res) => res.redirect('/management/saisons'));
+  app.get('/management/wrapped', checkAuth, (req, res) => res.redirect('/management/saisons'));
+
+  app.post('/management/saisons/config', checkAdmin, async (req, res) => {
+    try {
+      const { year, adventEnabled, adventTestDay, newyearEnabled, easterEnabled } = req.body || {};
+      const partial = {};
+      if (year !== undefined) partial.year = year;
+      if (adventEnabled !== undefined) partial.adventEnabled = adventEnabled === '1';
+      if (adventTestDay !== undefined) partial.adventTestDay = adventTestDay;
+      if (newyearEnabled !== undefined) partial.newyearEnabled = newyearEnabled === '1';
+      if (easterEnabled !== undefined) partial.easterEnabled = easterEnabled === '1';
+      await db.setSeasonConfig(partial);
+      res.redirect('/management/saisons?success=' + encodeURIComponent('Saison-Einstellungen gespeichert.'));
+    } catch (err) {
+      res.redirect('/management/saisons?error=' + encodeURIComponent('Fehler beim Speichern.'));
+    }
+  });
+
+  app.post('/management/saisons/reset', checkAdmin, async (req, res) => {
+    try {
+      const { seasonType, year } = req.body || {};
+      if (!['advent', 'newyear', 'easter'].includes(seasonType)) {
+        return res.redirect('/management/saisons?error=Ungültige Saison.');
+      }
+      await db.resetSeasonYear(seasonType, year);
+      res.redirect(`/management/saisons?year=${encodeURIComponent(year)}&success=${encodeURIComponent(`Daten für ${seasonType} (${year}) zurückgesetzt!`)}`);
+    } catch (err) {
+      res.redirect('/management/saisons?error=Fehler beim Zurücksetzen.');
+    }
+  });
 
   app.post('/dashboard/wrapped/toggle', checkAdmin, async (req, res) => {
     try {
@@ -1051,10 +1201,10 @@ export function startDashboard(client) {
       const msg = !current
         ? 'the grid. Recap ist jetzt für alle User sichtbar!'
         : 'the grid. Recap wurde wieder für normale User verborgen.';
-      res.redirect('/management/recap?success=' + encodeURIComponent(msg));
+      res.redirect('/management/saisons?success=' + encodeURIComponent(msg));
     } catch (err) {
       console.error('Fehler beim Umschalten von Recap:', err);
-      res.redirect('/management/recap?error=' + encodeURIComponent('Fehler beim Ändern der Recap-Freischaltung.'));
+      res.redirect('/management/saisons?error=' + encodeURIComponent('Fehler beim Ändern der Recap-Freischaltung.'));
     }
   });
 

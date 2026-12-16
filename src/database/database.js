@@ -369,6 +369,30 @@ class Database {
         reviewed_by TEXT DEFAULT NULL,
         created_at INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS season_advent_claims (
+        year INTEGER NOT NULL,
+        userId TEXT NOT NULL,
+        day INTEGER NOT NULL,
+        reward_label TEXT NOT NULL,
+        claimed_at INTEGER NOT NULL,
+        PRIMARY KEY (year, userId, day)
+      );
+
+      CREATE TABLE IF NOT EXISTS season_newyear_claims (
+        year INTEGER NOT NULL,
+        userId TEXT NOT NULL,
+        claimed_at INTEGER NOT NULL,
+        PRIMARY KEY (year, userId)
+      );
+
+      CREATE TABLE IF NOT EXISTS season_easter_claims (
+        year INTEGER NOT NULL,
+        userId TEXT NOT NULL,
+        eggId TEXT NOT NULL,
+        claimed_at INTEGER NOT NULL,
+        PRIMARY KEY (year, userId, eggId)
+      );
     `);
 
     try { await db.exec('ALTER TABLE wrapped_user_yearly ADD COLUMN online_minutes INTEGER DEFAULT 0'); } catch (err) {}
@@ -756,7 +780,10 @@ class Database {
           ['DELETE FROM user_store_unlocks WHERE userId = ?', [userId]],
           ['DELETE FROM giveaway_extra_tickets WHERE userId = ?', [userId]],
           ['DELETE FROM frogi_gifts WHERE senderId = ? OR recipientId = ?', [userId, userId]],
-          ['DELETE FROM soundboard_requests WHERE userId = ?', [userId]]
+          ['DELETE FROM soundboard_requests WHERE userId = ?', [userId]],
+          ['DELETE FROM season_advent_claims WHERE userId = ?', [userId]],
+          ['DELETE FROM season_newyear_claims WHERE userId = ?', [userId]],
+          ['DELETE FROM season_easter_claims WHERE userId = ?', [userId]]
         ];
 
         for (const [sql, params] of queries) {
@@ -1007,6 +1034,181 @@ class Database {
   async reviewSoundboardRequest(id, status, reviewerId) {
     const db = await this.dbPromise;
     await db.run('UPDATE soundboard_requests SET status = ?, reviewed_by = ? WHERE id = ?', [status, reviewerId, id]);
+  }
+
+  async getSeasonConfig() {
+    const db = await this.dbPromise;
+    const rows = await db.all(
+      `SELECT key, value FROM wrapped_meta WHERE key IN (
+        'season_active_year', 'advent_enabled', 'advent_test_day',
+        'newyear_enabled', 'easter_enabled', 'wrapped_enabled'
+      )`
+    );
+    const map = Object.fromEntries(rows.map(r => [r.key, r.value]));
+    const defaultYear = Math.max(2027, this._getBerlinDateParts(Date.now()).year);
+    return {
+      year: parseInt(map.season_active_year, 10) || defaultYear,
+      adventEnabled: map.advent_enabled === '1',
+      adventTestDay: Math.max(0, Math.min(24, parseInt(map.advent_test_day, 10) || 0)),
+      newyearEnabled: map.newyear_enabled === '1',
+      easterEnabled: map.easter_enabled === '1',
+      recapEnabled: map.wrapped_enabled === '1'
+    };
+  }
+
+  async setSeasonConfig(partial = {}) {
+    const db = await this.dbPromise;
+    const entries = [];
+    if (partial.year !== undefined) {
+      const y = Math.max(2026, Math.min(2100, parseInt(partial.year, 10) || 2027));
+      entries.push(['season_active_year', String(y)]);
+    }
+    if (partial.adventEnabled !== undefined) entries.push(['advent_enabled', partial.adventEnabled ? '1' : '0']);
+    if (partial.adventTestDay !== undefined) {
+      const d = Math.max(0, Math.min(24, parseInt(partial.adventTestDay, 10) || 0));
+      entries.push(['advent_test_day', String(d)]);
+    }
+    if (partial.newyearEnabled !== undefined) entries.push(['newyear_enabled', partial.newyearEnabled ? '1' : '0']);
+    if (partial.easterEnabled !== undefined) entries.push(['easter_enabled', partial.easterEnabled ? '1' : '0']);
+    for (const [k, v] of entries) {
+      await db.run('INSERT OR REPLACE INTO wrapped_meta (key, value) VALUES (?, ?)', [k, v]);
+    }
+  }
+
+  async getUserAdventClaims(userId, year) {
+    const db = await this.dbPromise;
+    return db.all(
+      'SELECT day, reward_label, claimed_at FROM season_advent_claims WHERE year = ? AND userId = ? ORDER BY day ASC',
+      [year, userId]
+    );
+  }
+
+  async tryInsertAdventClaim(userId, year, day, rewardLabel) {
+    const db = await this.dbPromise;
+    return this.withWriteLock(async () => {
+      const existing = await db.get(
+        'SELECT 1 FROM season_advent_claims WHERE year = ? AND userId = ? AND day = ?',
+        [year, userId, day]
+      );
+      if (existing) return false;
+      await db.run(
+        'INSERT INTO season_advent_claims (year, userId, day, reward_label, claimed_at) VALUES (?, ?, ?, ?, ?)',
+        [year, userId, day, rewardLabel, Date.now()]
+      );
+      return true;
+    });
+  }
+
+  async getAdventStatsByYear(year) {
+    const db = await this.dbPromise;
+    const rows = await db.all(
+      'SELECT day, COUNT(*) as count FROM season_advent_claims WHERE year = ? GROUP BY day',
+      [year]
+    );
+    const byDay = {};
+    let totalClaims = 0;
+    for (const r of rows) {
+      byDay[r.day] = r.count;
+      totalClaims += r.count;
+    }
+    return { totalClaims, byDay };
+  }
+
+  async hasClaimedNewYear(userId, year) {
+    const db = await this.dbPromise;
+    const row = await db.get(
+      'SELECT 1 FROM season_newyear_claims WHERE year = ? AND userId = ?',
+      [year, userId]
+    );
+    return Boolean(row);
+  }
+
+  async claimNewYearRocket(userId, year, bonusFrogis = 500) {
+    const db = await this.dbPromise;
+    return this.withWriteLock(async () => {
+      await this.getUser(userId);
+      const existing = await db.get(
+        'SELECT 1 FROM season_newyear_claims WHERE year = ? AND userId = ?',
+        [year, userId]
+      );
+      if (existing) {
+        return { ok: false, error: 'Du hast deine Neujahrs-Rakete für dieses Jahr bereits gestartet!' };
+      }
+      const now = Date.now();
+      await db.run(
+        'INSERT INTO season_newyear_claims (year, userId, claimed_at) VALUES (?, ?, ?)',
+        [year, userId, now]
+      );
+      const row = await db.get('SELECT frogis FROM users WHERE id = ?', [userId]);
+      const next = (row?.frogis || 0) + bonusFrogis;
+      await db.run('UPDATE users SET frogis = ? WHERE id = ?', [next, userId]);
+      await this._recordUserXpHistoryLocked(db, userId, 0, bonusFrogis, now);
+      return { ok: true, frogis: next, bonus: bonusFrogis };
+    });
+  }
+
+  async getNewYearStatsByYear(year) {
+    const db = await this.dbPromise;
+    const row = await db.get('SELECT COUNT(*) as count FROM season_newyear_claims WHERE year = ?', [year]);
+    return { count: row?.count || 0 };
+  }
+
+  async getUserEasterClaims(userId, year) {
+    const db = await this.dbPromise;
+    const rows = await db.all(
+      'SELECT eggId FROM season_easter_claims WHERE year = ? AND userId = ?',
+      [year, userId]
+    );
+    return rows.map(r => r.eggId);
+  }
+
+  async claimEasterEgg(userId, year, eggId, bonusFrogis = 100) {
+    const db = await this.dbPromise;
+    return this.withWriteLock(async () => {
+      await this.getUser(userId);
+      const existing = await db.get(
+        'SELECT 1 FROM season_easter_claims WHERE year = ? AND userId = ? AND eggId = ?',
+        [year, userId, eggId]
+      );
+      if (existing) {
+        return { ok: false, error: 'Dieses Osterei hast du bereits gefunden!' };
+      }
+      const now = Date.now();
+      await db.run(
+        'INSERT INTO season_easter_claims (year, userId, eggId, claimed_at) VALUES (?, ?, ?, ?)',
+        [year, userId, eggId, now]
+      );
+      const row = await db.get('SELECT frogis FROM users WHERE id = ?', [userId]);
+      const next = (row?.frogis || 0) + bonusFrogis;
+      await db.run('UPDATE users SET frogis = ? WHERE id = ?', [next, userId]);
+      await this._recordUserXpHistoryLocked(db, userId, 0, bonusFrogis, now);
+      const countRow = await db.get(
+        'SELECT COUNT(*) as count FROM season_easter_claims WHERE year = ? AND userId = ?',
+        [year, userId]
+      );
+      return { ok: true, frogis: next, bonus: bonusFrogis, foundCount: countRow?.count || 1 };
+    });
+  }
+
+  async getEasterStatsByYear(year) {
+    const db = await this.dbPromise;
+    const row = await db.get(
+      'SELECT COUNT(*) as totalClaims, COUNT(DISTINCT userId) as uniqueUsers FROM season_easter_claims WHERE year = ?',
+      [year]
+    );
+    return { totalClaims: row?.totalClaims || 0, uniqueUsers: row?.uniqueUsers || 0 };
+  }
+
+  async resetSeasonYear(seasonType, year) {
+    const db = await this.dbPromise;
+    const y = parseInt(year, 10);
+    if (seasonType === 'advent') {
+      await db.run('DELETE FROM season_advent_claims WHERE year = ?', [y]);
+    } else if (seasonType === 'newyear') {
+      await db.run('DELETE FROM season_newyear_claims WHERE year = ?', [y]);
+    } else if (seasonType === 'easter') {
+      await db.run('DELETE FROM season_easter_claims WHERE year = ?', [y]);
+    }
   }
 
   async hasActiveStreamHighlightByTwitch(twitchLogin) {
@@ -1795,15 +1997,17 @@ class Database {
       timeZone: 'Europe/Berlin',
       year: 'numeric',
       month: 'numeric',
+      day: 'numeric',
       hour: 'numeric',
       hour12: false
     });
     const parts = formatter.formatToParts(date);
     const year = parseInt(parts.find(p => p.type === 'year')?.value || date.getUTCFullYear(), 10);
     const month = parseInt(parts.find(p => p.type === 'month')?.value || (date.getUTCMonth() + 1), 10);
+    const day = parseInt(parts.find(p => p.type === 'day')?.value || date.getUTCDate(), 10);
     let hour = parseInt(parts.find(p => p.type === 'hour')?.value || date.getUTCHours(), 10);
     if (hour === 24) hour = 0;
-    return { year, month, hour };
+    return { year, month, day, hour };
   }
 
   _bumpJsonCounter(jsonStr, key, amount = 1) {
